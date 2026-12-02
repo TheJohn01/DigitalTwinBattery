@@ -128,9 +128,10 @@ h1 { letter-spacing: -.01em; }
 }
 
 /* banner: one image per theme (app.py puts each in a keyed container) */
-.st-key-hero_dark { display: none; }
-html[data-dew="dark"] .st-key-hero_light { display: none; }
-html[data-dew="dark"] .st-key-hero_dark { display: block; }
+/* hide the whole wrapper, not only the container, so the hidden one leaves no gap and both line up */
+:has(> .st-key-hero_dark) { display: none; }
+html[data-dew="dark"] :has(> .st-key-hero_light) { display: none; }
+html[data-dew="dark"] :has(> .st-key-hero_dark) { display: flex; }
 
 /* ambient motion never carries meaning: pause it, and make transitions instant */
 @media (prefers-reduced-motion: reduce) {
