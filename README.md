@@ -7,6 +7,27 @@ A battery cell simulator that combines a **physics model** (PyBaMM) with **empir
 models fitted to published measurements**, plus techno-economic (TEA) and life-cycle (LCA)
 screening, in a Streamlit dashboard. Chemistries: NMC, LFP, NCA and sodium-ion.
 
+## At a glance
+
+The twin follows an electric-car battery from new to its second life as storage. It simulates
+the cell's physics, projects its ageing with models fitted to published tests, and works out what
+each life costs and emits. [Try the dashboard online](https://battery-twin.streamlit.app/).
+
+![The dashboard's Summary tab after a run (NMC, default settings)](docs/dashboard.jpg)
+
+At the default settings (20 °C, one charge a day, 8 years and 146,000 km in the car, 60 kWh pack):
+
+| Question | Answer |
+|---|---|
+| Does the battery last in the car? | It leaves with 89–90 % of its capacity (LFP 88.9 %, NMC 89.9 %); both meet Euro 7 |
+| Which chemistry lasts longest? | LFP: 1,227 cycles to 80 %, three times NMC's 398, the ratio Ohneseit et al. (2025) measured under the same protocol |
+| Does it match real batteries? | Within 4 %-points of a VW ID.3 and its cell's highway test, a Tesla Model 3 after 79,100 km, and the yearly loss of 21 home storage systems |
+| Does storage pay? | Not from buying cheap and selling dear electricity alone: a new 60 kWh NMC system loses €11,487 over 15 years. Reused after the car, NMC does €355 better than a new LFP system |
+
+Read on: [how it works](#3-system-architecture-how-it-works) ·
+[validation](docs/validation/README.md) · [results](#11-results-at-the-default-settings) ·
+[run it yourself](#2-quick-start-and-the-dashboard).
+
 ---
 
 ## Abstract
