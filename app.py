@@ -81,6 +81,8 @@ VALIDATION_FIGURE = Path(__file__).parent / "docs" / "calibration_fit.png"
 DEW_AQUA, DEW_LEAF, DEW_LINE = "#2bb8e6", "#62c13c", "#4f86ad"
 LFP_SHAPE_FIGURE = Path(__file__).parent / "docs" / "lfp_shape_severson.png"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+# battery test and grid storage: one cycle a day (NREL ATB utility-scale storage; EIA)
+CYCLES_PER_YEAR = 365
 
 
 @st.cache_data(show_spinner=False, max_entries=50)
@@ -261,11 +263,6 @@ with st.sidebar.expander("Vehicle (first life)"):
                f"**{cycling_c_option:.0f} °C**.")
     with st.popover("About this cooling option"):     # expanders cannot be nested
         st.warning(COOLING_OPTIONS[cooling]["warning"], icon="⚠️")
-    cycles_per_year = st.number_input(
-        "Cycles per year", min_value=12, max_value=3650, value=365, step=1,
-        help="How often the battery is cycled in real use (365 = once a day). Between cycles it "
-             "rests, and it keeps ageing while resting, so this changes the lifetime as well as "
-             "the economics.")
     pack_kwh = st.number_input("Pack size (kWh)", min_value=0.1, value=60.0, step=5.0,
                                help="Used for the cell count, economics and environment.")
     km_day = st.number_input("Distance per day (km)", min_value=1.0, value=50.0, step=5.0,
@@ -273,11 +270,14 @@ with st.sidebar.expander("Vehicle (first life)"):
     ev_years = st.number_input("Years in the car", min_value=1, max_value=20, value=8,
                                help="One charge a day in the car. Then the battery goes to its "
                                     "second life as storage, with the capacity it has left. The "
-                                    "battery test runs for the same years at the cycles per year "
-                                    f"above (the first {DETAILED_CYCLES} cycles with the physics "
-                                    "model).")
+                                    "battery test runs for the same years at one full cycle a day "
+                                    f"(the first {DETAILED_CYCLES} cycles with the physics model).")
     kwh_per_km = st.number_input("Consumption (kWh/km)", min_value=0.05, value=KWH_PER_KM,
                                  step=0.01)
+    st.caption(f"The car moves about **{km_day * kwh_per_km:.0f} kWh a day**: "
+               f"≈ **{365 * km_day * kwh_per_km / pack_kwh:.0f} equivalent full cycles a year** "
+               "(365 × km/day × kWh/km ÷ pack). The battery test and grid storage run "
+               f"{CYCLES_PER_YEAR} full cycles a year, one a day.")
     fast_pct = st.slider("DC fast charges (% of charges)", 0, 100, 0, 5,
                          help=f"Charged at {DC_FAST_C:g}C (20-80 % in about 30 minutes, VW ID.3 "
                               "at 100-120 kW, Schreiber et al. 2025); the other charges at the "
@@ -289,11 +289,9 @@ storage_dod = st.sidebar.slider(
     help="How much of its capacity the storage battery cycles each time, centred on 50 % "
          "(80 % = 10-90 %), in the Economics, Environment and Compare chemistries tabs and the "
          "second life. The Physics tab's battery test always cycles fully.") / 100
-# the battery test over the years in the car, within the ageing curve's horizon
+# the battery test over the years in the car (at most 20 x 365, inside the ageing curve)
+cycles_per_year = CYCLES_PER_YEAR
 n_cycles = min(int(cycles_per_year * ev_years), PROJECTION_CYCLES)
-if n_cycles < cycles_per_year * ev_years:
-    st.sidebar.caption(f"The battery test stops at {PROJECTION_CYCLES:,} cycles, the end of the "
-                       "ageing curve.")
 
 with st.sidebar.expander("Advanced"):
     detailed = st.checkbox("Detailed physics (DFN, slower)",
@@ -352,7 +350,7 @@ if "result" not in st.session_state:
     st.stop()
 
 result = st.session_state["result"]
-(chem, model_run, cc_run, cd_run, n_run, t_run, cool_run, na_fade_run, soh_run, cpy_asked,
+(chem, model_run, cc_run, cd_run, n_run, t_run, cool_run, na_fade_run, soh_run, _cpy,
  path_run) = st.session_state["inputs"]
 cycles_df, series_df, eff_df, meta = result["cycles"], result["series"], result["efficiency"], result["meta"]
 h_run, cycling_c_run = meta["h_cooling"], meta["cycling_c"]
@@ -472,10 +470,6 @@ with physics_tab:
         f"the battery keeps **{soh_text}** of its capacity after **{n_run:,} cycles**. "
         + (f"It reaches 80 % after about **{life_80:,.0f} cycles** "
            f"(≈ {years_80:.1f} years at {cpy_run:,.0f} cycles per year)." if math.isfinite(life_80) else ""))
-    if cpy_run < cpy_asked - 0.5:
-        st.warning(f"One cycle takes {meta['cycle_duration_h']:.1f} hours, so at most "
-                   f"{cpy_run:,.0f} cycles fit in a year. The results use that number instead of "
-                   f"the {cpy_asked:,} you asked for.")
 
     if not math.isfinite(soh_final):
         st.warning(f"In the battery test, the capacity falls below {MIN_SOH:.0f} % at cycle "
@@ -1008,9 +1002,6 @@ with economics_tab:
                    f"{len(daily)} days are profitable), charging in the cheapest hours and "
                    f"discharging in the dearest: mean buying price €{price * 1000:.0f}/MWh, "
                    f"selling price €{(price + spread) * 1000:.0f}/MWh.")
-        if cpy_run > 365:
-            st.warning("The price model allows one cycle per day; cycles above 365 per year "
-                       "are given the same mean prices, which is optimistic.")
     if smart_note:
         st.caption(smart_note)
     e1, e2, e3, e4 = st.columns(4)
