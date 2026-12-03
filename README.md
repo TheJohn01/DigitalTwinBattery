@@ -298,17 +298,21 @@ dependencies in `pyproject.toml`, reboot the app there so they are reinstalled.
   temperature** (5–45 °C).
 - **Vehicle:** "New vehicle" or "Used vehicle". For a used one, the battery's SOH when it was
   bought (60–99.9 %).
-- **Vehicle (first life):** the cooling option, cycles per year (12–3,650), pack size,
-  distance per day, years in the car, consumption and the share of DC fast charges. These are
-  used by the Environment tab's vehicle case, the Economics tab's second life and both
-  reports. The car is charged once a day at the same charge rate (or DC fast, for the chosen
-  share).
+- **Vehicle (first life):** the cooling option, pack size, distance per day, years in the
+  car, consumption and the share of DC fast charges. These are used by the Environment tab's
+  vehicle case, the Economics tab's second life and both reports. The car is charged once a day
+  at the same charge rate (or DC fast, for the chosen share). Its cycling follows from the
+  driving: equivalent full cycles a year = 365 × km/day × kWh/km ÷ pack kWh, about 49 at the
+  defaults (8 kWh a day from a 60 kWh pack); the sidebar shows the value.
 - **Storage depth of discharge** for the second life and the stationary economics.
 - **Sodium-ion only:** the capacity loss from cycling, in % per full cycle (Section 6.7).
 - **Advanced:** the detailed DFN model, and the re-simulation of the aged cell (Section 6.10).
 
-The battery test runs for the same years at the cycles per year set above (8 years at 365
-cycles a year = 2,920 cycles).
+The battery test runs for the same years at one full cycle a day (8 years at 365 cycles a
+year = 2,920 cycles). Grid storage also cycles 365 times a year, the "approximately one cycle
+per day" of NREL's Annual Technology Baseline (EIA: 4–8 hour batteries are typically cycled once
+a day), so one ageing curve serves the test and the storage. The number is fixed, not a
+setting.
 
 **A used battery.** Every curve (battery test, car, storage, pack, Compare chemistries,
 reports) starts at its SOH.
@@ -341,7 +345,7 @@ the Microsoft core fonts), otherwise Helvetica.
 | Tab | Content |
 |---|---|
 | Summary | "In short": four plain-language answers with a traffic light (does it last, does it pay, second life, carbon) and their headline numbers. Then the battery's life: capacity leaving the car (for sodium-ion a range, median to fastest-fading partial-depth cell), cells per pack, and capacity over the life in years (first life in the car, then second life in storage until its retirement threshold). A glossary of the terms used |
-| Physics | The battery test only (back-to-back full cycles at the sidebar rates, cycles per year × years in the car): cycles to 80 % and peak temperature, the capacity curve with its P10–P90 band, ageing data and validity warnings, "How accurate is this?", and the update with your own measurements (Section 8.5). Voltage and temperature of the first, middle and last 10 cycles (Section 4.6); the 10 simulated cycles one by one; Coulombic and energy efficiency per cycle; SOC and SOH estimation on each window (Section 8). The pack expander (Section 4.7) |
+| Physics | The battery test only (back-to-back full cycles at the sidebar rates, 365 a year × years in the car): cycles to 80 % and peak temperature, the capacity curve with its P10–P90 band, ageing data and validity warnings, "How accurate is this?", and the update with your own measurements (Section 8.5). Voltage and temperature of the first, middle and last 10 cycles (Section 4.6); the 10 simulated cycles one by one; Coulombic and energy efficiency per cycle; SOC and SOH estimation on each window (Section 8). The pack expander (Section 4.7) |
 | Economics | Use case (grid arbitrage, home, business; Section 9.7). NPV, IRR, payback and LCOS from hourly prices and sourced costs; cash flows by year; tornado chart (±20 %) with its main driver in one sentence; the retirement threshold; the second life and both lives (Section 7); TEA report download (PDF or Word) |
 | Environment | Carbon footprint (regulation scope and incl. losses), water, freshwater ecotoxicity per kWh delivered; emissions by life-cycle stage (chart and table); LCA report download (PDF or Word) |
 | Compare chemistries | All four chemistries on the battery test cycle (the simulated full cycle, as the Physics tab): capacity leaving the car (each in the same car as the Summary; mostly calendar ageing; an option puts every chemistry on its laboratory model, Section 7.1), cycles to 80 % in the battery test (mostly cycling), cost, NPV, LCOS and carbon footprint at full depth; a cost-against-carbon chart |
@@ -884,7 +888,7 @@ same figure under "How accurate is this?":
 
 ### 6.1 Concept
 
-Formulas fitted to real lab tests take those 10 cycles and project how much capacity is left after thousands more (up to 20,000 cycles). The simulated state-of-charge swing and cell temperature drive an empirical capacity-fade model for that chemistry. Each cycle is followed by a rest so that it lasts as long as in real use (set by "Cycles per year", 365 = once a day), because batteries also age while they sit idle (calendar ageing).
+Formulas fitted to real lab tests take those 10 cycles and project how much capacity is left after thousands more (up to 20,000 cycles). The simulated state-of-charge swing and cell temperature drive an empirical capacity-fade model for that chemistry. Each cycle is followed by a rest so that it lasts as long as in real use (365 cycles a year, once a day), because batteries also age while they sit idle (calendar ageing).
 
 All lithium models are of the semi-empirical, additive form used by BLAST-Lite (Gasper et
 al.):
@@ -1771,7 +1775,7 @@ The Economics tab and the TEA report give the NPV with this lower bound next to 
 forecast-driven bid lies in between.
 
 **How many days to cycle.** By default the battery cycles on the N_y best days, even those that
-lose money, because N_y is the cycles per year of the battery test. The Economics tab's option
+lose money, because N_y = 365 is the cycles per year of the battery test. The Economics tab's option
 "Choose how many days to cycle" tries 50, 75, ... 350 days a year instead. Each gets its own
 ageing curve: fewer cycles, with more rest between them. The option keeps the N with the highest
 NPV, each N retired at its own best threshold. It never lowers the NPV.
@@ -1915,7 +1919,7 @@ All dollar values are converted at the ECB 2025 average of 1.1300 USD per EUR.
 | Operation and maintenance | $1.53/kWh per year (€1.35), +2.5 %/year; warranty 0.9 % of CAPEX per year from year 3 | Lazard LCOS 7.0 (2021). Lazard's augmentation cost (3 % of equipment) is left out, because the program models the fade and retirement itself |
 | Project lifetime Y | 15 years | NREL (Cole et al. 2025) |
 | Discount rate r | 7.4 % | Steffen (2020), Table 2: after-tax WACC for Portugal (onshore wind, the closest technology with data), at 2017 interest rates. High case: Lazard's financing (80 % equity at 12 %, 20 % debt at 8 %, 21 % tax) = 10.9 % |
-| Cycles per year N_y | From the sidebar (default 365) | Setting |
+| Cycles per year N_y | 365, one cycle a day | NREL ATB (utility-scale storage, "approximately one cycle per day"); EIA |
 | Retirement threshold q_ret | The threshold of highest NPV among 50–95 % (`tea_at_best_retirement`) | Calculated, not a setting. It is also the LCA's end of service life q_EoL, so TEA and LCA describe the same service life (ISO/TS 14076). At the default settings it is 50 %, where the ageing data end: below the CFB-IND minimum of 70 %, which the LCA report and the Environment tab flag (the LCA report also gives the value at 70 %) |
 | Grid fees | 0 until the end of 2029; afterwards a choice | ERSE Regulamento Tarifário (Regulamento n.º 1218/2025), art. 56: storage that does not take part in self-consumption is exempt from network access tariffs on energy that is later fed back, until the end of 2029. ERSE Orientação n.º 1/2026: system regulation charges are exempt on charging, and on injection below 10 MVA. From 2030 the choice is: exemption continues (default), MT access tariff or BTE access tariff (2026 values, ERSE Diretiva 10/2025, art. 15): energy in "horas cheias" (MT €0.0182/kWh, BTE €0.0353/kWh), the midday hours in which the battery charges, plus contracted power (MT €0.0458, BTE €0.0563 per kW per day) at the charging power |
 | Corporate income tax (IRC) | 19 % (2026), 18 % (2027), 17 % (2028 onwards) | EY Tax Alert on the 2026 State Budget (Proposta de Lei n.º 16/XVII, approved by Parliament on 18 September 2025). Depreciation 20 %/year straight-line (PwC: electronic equipment; minimum 10 %, DR 25/2009); losses carried forward, offsetting up to 65 % of a year's taxable income (PwC); no municipal or state surcharges (assumption). The reduced 15 % rate for SMEs on the first €50,000 is not applied |
@@ -2790,7 +2794,7 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 | `test_cooling.py` | Cooling options, pre-conditioning, longer NMC life with pre-conditioning in the cold |
 | `test_economics_environment.py` | TEA retirement and cash flows; best retirement threshold; cash-flow table adds up; grid fees only after 2029; income tax rates and loss carry-forward; daily arbitrage (buys cheap, sells dear, charges before discharging; planning on the previous day's prices never beats perfect foresight); fewer cycles a year last more years; the newest full price year; OMIE quarter-hours averaged to hours; sourced costs; CFB-IND total energy (70 % threshold, 1000 cycles/year cap); Degen data; LCA and TEA reports as PDF and Word, with the second-life section; NREL B2U repurposing cost; the reports carry their figures and a caption above every table; a used battery carries its energy share of making and recycling it (cut-off: none); the 50/50 second-life allocation lies between cut-off and all of the production; a battery that delivers no energy gives no carbon per kWh instead of an error; the TEA report of a home battery (no arbitrage wording, readable inputs); the car life and both lives on one timeline; each life's share of making and recycling; both reports follow the battery from the car into storage |
 | `test_site.py` | Load, PV and prices line up over a year; ERSE time periods; energy balance and SOC window every hour; no export without PV; time-of-use lowers the peak-hour power charge; the TEA's first year equals the bill saving; fixed savings only while the battery works; meter data checked (gaps, semicolons and decimal commas) |
-| `test_app.py` | The dashboard runs end to end for every chemistry; both lives and the car charging price option; the aged-cell (path) option shortens NMC life by a few percent; the home and business use cases; choosing the number of days never lowers the NPV; the Summary and Economics tabs give the same capacity leaving the car; the storage depth changes the second-life NPV; the battery test length follows the cycles per year and stops at the 20,000-cycle curve; the price year and the weakest cell change the NPV; the Summary answers its four questions; a used vehicle starts every curve at its SOH and is priced as a second-life battery; cooling warnings; Sources tab |
+| `test_app.py` | The dashboard runs end to end for every chemistry; both lives and the car charging price option; the aged-cell (path) option shortens NMC life by a few percent; the home and business use cases; choosing the number of days never lowers the NPV; the Summary and Economics tabs give the same capacity leaving the car; the storage depth changes the second-life NPV; the battery test runs 365 cycles a year and the sidebar shows the car's equivalent full cycles; the price year and the weakest cell change the NPV; the Summary answers its four questions; a used vehicle starts every curve at its SOH and is priced as a second-life battery; cooling warnings; Sources tab |
 | `test_update.py` | Measurement update: no change when the data agree, moves towards the data, prior holds against few noisy points; CSV reading; Severson curves match the published cycle lives |
 | `test_estimator.py` | The SOC estimate settles within 3 points of the truth from a 50 % start, and the SOH estimate is within 3 points, for the new and an aged NMC cell; the real Tesla charge; a year of a home storage system (SOC within 4 points RMS, rest-to-rest capacity within 5 % of the counted one); HG2 drive cycles at 0–40 °C within 5.5 points (UDDS-fitted resistance); the hysteresis fit recovers a known 30 mV; with hysteresis the SOC error on partial LFP cycles is less than half of that without |
 | `test_pack.py` | Coolant energy balance; more flow, smaller spread; hotter LFP cells age faster; no heat, identical cells; Baumhöfer's spread recomputed, Severson's as an upper bound; weakest cell and cell-to-cell factor |

@@ -293,7 +293,8 @@ SOURCES = [
      "Link": "https://docs.nrel.gov/docs/fy25osti/93281.pdf"},
     {"Area": "Economics (TEA)",
      "Reference": "NREL Annual Technology Baseline (ATB), Utility-Scale Battery Storage.",
-     "Used for": "Cross-check of the system cost and fixed O&M projections",
+     "Used for": "Cross-check of the system cost and fixed O&M projections; cycles per year "
+                 "of grid storage and the battery test (about one cycle a day, 365)",
      "Link": "https://atb.nlr.gov/electricity/2025/utility-scale_battery_storage"},
     {"Area": "Economics (TEA)",
      "Reference": "ISO/TS 14076:2025. Environmental management - Environmental techno-economic "
