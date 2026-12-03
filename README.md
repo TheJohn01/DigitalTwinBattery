@@ -2870,7 +2870,7 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 
 ### 13.4 Verification (automated tests)
 
-182 tests (`pytest -q`, about 8 min) run on every push through GitHub Actions
+183 tests (`pytest -q`, about 8 min) run on every push through GitHub Actions
 (`.github/workflows/tests.yml`, Python 3.12):
 
 | File | What it verifies |
