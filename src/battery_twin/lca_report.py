@@ -155,7 +155,8 @@ def build_lca_report(chemistry, pack_kwh, soh_curve, use_case, run, lca_args, fm
     run: settings and simulated values of the dashboard run (keys used below).
     lca_args: eol_soh, service_years, cycles_per_year, round_trip_eff, grid_g_co2_per_kwh,
               lifetime_km, kwh_per_km.
-    second: the dashboard's second-life results (dict with "carbon", see app.py), or None."""
+    second: the dashboard's second-life results (dict with "carbon", see
+    dashboard/economics.py), or None."""
     c = CHEMISTRIES[chemistry]
     args = dict(lca_args, use_case=use_case)
     res = lca_results(chemistry, pack_kwh, soh_curve, **args)

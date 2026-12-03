@@ -325,7 +325,7 @@ reports) starts at its SOH.
   as the balance of system dominates.
 - The LCA gives it its share of making and recycling the battery: its energy over all the
   energy the battery delivers, the earlier owner assumed to drive like this one
-  (`earlier_car_kwh` in `app.py`). The LCA report adds the cut-off view (no share) as a
+  (`earlier_car_kwh` in `dashboard/common.py`). The LCA report adds the cut-off view (no share) as a
   sensitivity case.
 
 **Reports.** Both reports carry their figures (capacity over the life, cash flows,
@@ -362,7 +362,7 @@ Follow the arrows from top to bottom. Each box is one step, with the file that d
 
 ```mermaid
 flowchart TD
-    USER["You pick the settings: <b>chemistry</b>, <b>charge speed</b>, <b>temperature</b> [<i>app.py</i>]"]
+    USER["You pick the settings: <b>chemistry</b>, <b>charge speed</b>, <b>temperature</b> [<i>app.py, dashboard/</i>]"]
     SHEET[("Battery data sheet: numbers for <b>NMC</b>, <b>LFP</b>, <b>NCA</b>, <b>Na-ion</b> [<i>chemistry.py</i>]")]
     LAB["Real lab measurements, used once to tune the physics [<i>calibration.py</i>, <i>fit_electrolyte.py</i>]"]
     PUB[("Published ageing tests, fitted once [<i>fit_ageing.py</i> → <i>ageing_fit.json</i>]")]
@@ -372,7 +372,7 @@ flowchart TD
     AGE["<b>2. Ageing</b>. Predict capacity loss over thousands of cycles [<i>ageing.py</i>]"]
     MONEY["<b>3. Money</b>. Is it profitable? NPV, payback, cost per kWh, end of life, report [<i>economics.py</i> + <i>tea_report.py</i>]"]
     CO2["<b>4. Environment</b>. Carbon footprint, water, ecotoxicity, report [<i>environment.py</i> + <i>lca_report.py</i>]"]
-    OUT["Results on screen: charts, tables, downloads [<i>app.py</i>]"]
+    OUT["Results on screen: charts, tables, downloads [<i>app.py, dashboard/</i>]"]
 
     USER --> PHYS
     SHEET --> PHYS
@@ -475,7 +475,7 @@ flowchart BT
     params["lfp_blade_params.py,<br/>nca_params.py,<br/>sodium_ion_params.py"]
     small["estimator.py, pack.py,<br/>update.py, severson.py"]
     sources["sources.py"]
-    app["app.py"]
+    app["app.py + dashboard/<br/>(one module per tab)"]
     data[("data/: calibration.json, ageing_fit.json,<br/>published_ageing.csv, severson2019_*.csv,<br/>rebelion2024/, lca_degen2024.csv,<br/>omie_prices_pt_year.csv, validation data")]
     vendor --> ageing --> chemistry
     params --> chemistry
@@ -2667,7 +2667,12 @@ temperature dependence is applied: TUM's cells stored at 45 °C aged no faster t
 ### 13.1 Repository layout
 
 ```
-app.py                      Streamlit dashboard
+app.py                      Streamlit dashboard: page setup, sidebar, the run, then each tab in turn
+dashboard/                  one module per tab (summary, physics, economics, environment,
+                            compare, downloads, sources); common.py holds the cached runs,
+                            constants and shared tables and charts. Each tab is
+                            render(**ctx): it takes the settings and run values it needs by
+                            name and returns what later tabs need
 src/battery_twin/
     chemistry.py            chemistry table, PyBaMM physics, battery test
     ageing.py               empirical ageing models and validity warnings

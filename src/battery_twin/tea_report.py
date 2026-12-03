@@ -144,7 +144,8 @@ def build_tea_report(chemistry, run, tea_inputs, prices, fee_case, lca_ind=None,
     tea, sens: calculate_tea(**tea_inputs) and sensitivity(tea_inputs), if already computed.
     retirement: the best_retirement table (NPV of each threshold), if already computed.
     run may hold rte_cell (simulated cell efficiency), used to explain the efficiency.
-    second: the dashboard's second-life results (dict, see app.py), or None."""
+    second: the dashboard's second-life results (dict, see dashboard/economics.py), or
+    None."""
     c = CHEMISTRIES[chemistry]
     i = with_defaults(tea_inputs)
     site = (prices or {}).get("site")                  # a home or business battery (site.py)
