@@ -140,6 +140,18 @@ FIXED_SPREAD = 0.10                   # €/kWh: selling price - buying price
 # Public DC fast charging in Portugal, €/kWh without VAT, 2026 (assumption: prices on the
 # Mobi.E network vary by operator and time; set the one that applies)
 DC_CHARGE_EUR_KWH = 0.45
+# PV panels as part of a home or business project (pv_project). Cost: Fraunhofer ISE,
+# Photovoltaics Report (1 December 2026), Quick Facts: 10 kWp rooftop system in Germany at the
+# end of 2025, 900-1,500 €/kWp (no Portuguese survey found); the home takes the middle, a
+# business system (about 30 kWp) the low end. Life 25 years and degradation 0.7 %/year: same
+# report. O&M 1 % of the system cost a year: NREL ATB 2025, residential and commercial PV.
+PV_CAPEX_EUR_KWP = {"home": 1200.0, "business": 900.0}
+PV_LIFETIME_YEARS = 25
+PV_DEGRADATION = 0.007
+PV_OM_SHARE = 0.01
+# Secondary reserve (aFRR) band price in Portugal: ERSE, Parâmetros de regulação 2026-2029
+# (December 2025), p. 29: mean band price in 2025 up to July, 34.6 €/MW per hour.
+AFRR_BAND_EUR_MW_H = 34.6
 
 
 def price_index_from_base(calendar_year, inflation=INFLATION):
@@ -319,7 +331,8 @@ def calculate_tea(soh_curve,
                   depreciation_rate=TAX_DEPRECIATION_RATE,
                   start_year=START_YEAR,
                   retire_below=CFB_MIN_EOL_SOH,       # same end of life as the LCA
-                  fixed_savings_eur_yr=0.0):          # e.g. peak-power charges avoided (site.py)
+                  fixed_savings_eur_yr=0.0,           # e.g. peak-power charges avoided (site.py)
+                  reserve_income_eur_yr=0.0):         # aFRR band income (reserve_income_eur_yr)
     """Life-cycle cost and cash-flow analysis. Returns the indicators and a table with one
     row per year (the cost breakdown)."""
     if charge_power_kw is None:
@@ -353,7 +366,7 @@ def calculate_tea(soh_curve,
         charging = e_in * electricity_price * price_index
         revenue = e_out * (electricity_price + spread) * price_index
         if active:
-            revenue += fixed_savings_eur_yr * price_index
+            revenue += (fixed_savings_eur_yr + reserve_income_eur_yr) * price_index
         om = 0.0
         if active:
             om = om_eur_kwh_yr * level * capacity_kwh * (1 + om_escalation) ** (year - 1)
@@ -414,6 +427,27 @@ def calculate_tea(soh_curve,
         "Cash flow [€]": cash_flow,
         "Table": table,
     }
+
+
+def pv_project(pv_kwp, capex_eur_kwp, saving_eur_yr, wacc, income_tax=False,
+               depreciation_rate=TAX_DEPRECIATION_RATE, years=PV_LIFETIME_YEARS,
+               degradation=PV_DEGRADATION, om_share=PV_OM_SHARE):
+    """The PV panels alone as an investment: their bill saving [2025 €/year, site.py
+    pv_saving] falls with the panels' degradation, against their cost and O&M. Uses
+    calculate_tea with one "cycle" a year, a kWp as the unit and the saving per kWp as the
+    margin, so the discounting, inflation and tax are the battery's."""
+    return calculate_tea(
+        (1 - degradation) ** np.arange(years), capex_eur_kwh=capex_eur_kwp, capacity_kwh=pv_kwp,
+        electricity_price=0.0, spread=saving_eur_yr / pv_kwp, round_trip_eff=1.0,
+        cycles_per_year=1, dod=1.0, years=years, wacc=wacc, om_eur_kwh_yr=om_share * capex_eur_kwp,
+        om_escalation=INFLATION, warranty_pct=0.0, income_tax=income_tax,
+        depreciation_rate=depreciation_rate, retire_below=0.0)
+
+
+def reserve_income_eur_yr(capacity_kwh, dod, hours_a_day, price_eur_mw_h=AFRR_BAND_EUR_MW_H):
+    """Yearly aFRR band income [2025 €]: a symmetric band of capacity x DoD / 2 kW (it can
+    hold the band for an hour up or down from mid charge), offered hours_a_day every day."""
+    return price_eur_mw_h / 1000 * capacity_kwh * dod / 2 * hours_a_day * 365
 
 
 # The defaults of calculate_tea, read from its signature so that they exist in one place only.
@@ -644,6 +678,9 @@ def tea_documentation(inputs, chemistry, price_source=None, start_soh=1.0, price
             "retire_below": [i["retire_below"], "Threshold with the highest NPV (dashboard); "
                              "also the end of service life of the LCA"],
             "fixed_savings_eur_yr": [i["fixed_savings_eur_yr"], prices],
+            "reserve_income_eur_yr": [i["reserve_income_eur_yr"],
+                                      f"aFRR band at {AFRR_BAND_EUR_MW_H:g} €/MW per hour, ERSE "
+                                      "Parâmetros de regulação 2026-2029 (mean 2025 to July)"],
         },
         "assumptions": ["Battery system classified as 'electronic equipment' for tax "
                         "depreciation (DR 25/2009 lists no battery storage; art. 5(3))",

@@ -1953,8 +1953,8 @@ only, indicative), electricity price 0.20 €/kWh, spread 0.10 €/kWh, round-tr
 0.90, depth of discharge 0.80, discount rate 7 % and OPEX 1.5 % of CAPEX. All were
 assumptions.
 
-**Not included:** disposal or recycling costs, ancillary-service revenues and intraday
-trading. Earlier versions also left out grid fees, taxes and inflation; these are now
+**Not included:** disposal or recycling costs, ancillary services other than the secondary
+reserve band (Section 9.9) and intraday trading. Earlier versions also left out grid fees, taxes and inflation; these are now
 included (ERSE's 2026 tariff announcement, the first source checked, gives only the yearly
 changes, so the tariff regulation and directive themselves are used).
 
@@ -2069,6 +2069,65 @@ battery lasts before retirement. A sourced example of revenue stacking comes fro
 (2021): a California standalone battery with a 23.7 % project IRR earned $747 of its
 $2,771/kW revenue from energy arbitrage. The rest came from capacity, frequency regulation
 and reserves.
+
+### 9.9 Other value streams: PV panels and secondary reserve
+
+Arbitrage alone does not pay for a battery at the defaults (Section 11). Two options in the
+Economics tab add income that real projects stack on top of it.
+
+**PV + battery as one project (home and business).** Without this option the PV is taken as
+already installed: the battery's NPV is what it adds to a bill that already has the PV. With
+**"Include the PV panels in the project"** the PV's own cost and saving are counted too.
+- The PV's saving is the bill without PV (all the load bought, nothing sold) minus the bill
+  with PV and no battery, on the same year of load, PVGIS yield and ERSE tariff
+  (`site.pv_saving`), in 2025 money.
+- `economics.pv_project` reuses `calculate_tea` with one "cycle" a year: the saving falls by
+  the panels' degradation each year, and O&M, inflation, discounting and (for a business)
+  income tax are the battery's.
+- The bill splits into three steps (no PV, PV, PV + battery), so the project's NPV is exactly
+  NPV(PV alone) + NPV(battery with the PV). The dashboard shows all three. Each is counted
+  over its own life: the PV over 25 years, the battery over the project years.
+
+| PV input | Value | Source |
+|---|---|---|
+| System cost | 1,200 €/kWp (home), 900 €/kWp (business) | Fraunhofer ISE, Photovoltaics Report (December 2026): a 10 kWp rooftop system in Germany cost 900–1,500 €/kWp at the end of 2025. No Portuguese survey was found; the home takes the middle of the range, a larger business system the low end |
+| O&M | 1 % of the system cost a year, rising with inflation | NREL ATB 2025, residential and commercial PV (fixed O&M over system cost) |
+| Life and degradation | 25 years; 0.7 % less output a year | Fraunhofer ISE, same report |
+| Tax depreciation (business) | The battery's rate, 20 % a year | A simplification: the PV's own category is not checked |
+
+**Secondary reserve for the grid battery.** With **"Add secondary reserve (aFRR band)
+income"**, the grid battery also sells a symmetric secondary reserve band in the hours it does
+not trade (`economics.reserve_income_eur_yr`). The band is paid for being available, per MW
+and hour:
+
+income = price × P_band × H × 365, with P_band = capacity × DoD / 2
+
+so the battery can hold the band for an hour up or down from half charge. H is the hours a day
+it is offered (default 12, leaving the rest for the arbitrage cycle). The price is 34.6 €/MW
+per hour, ERSE's mean for 2025 up to July (Parâmetros de regulação 2026–2029, December 2025,
+p. 29). ERSE's own figure for the cost of 44 MW of band (about €13 M a year) checks the unit.
+The income enters `calculate_tea` as `reserve_income_eur_yr`: it rises with inflation and
+stops when the battery is retired. The second life and the Compare tab stay arbitrage-only.
+
+Limits of the reserve model:
+- The energy moved when the reserve is activated, and the wear it adds, are left out.
+- The band price is one year's mean; band prices change from year to year with the market.
+- The minimum bid size and REN's prequalification are not modelled. A battery this small would
+  take part through an aggregator, which keeps part of the income.
+- Keeping the state of charge near the middle limits how often storage can offer the band in
+  practice.
+
+**Results at the default settings** (NMC, 2025 money, without VAT):
+
+| Case | Battery | PV alone | Together |
+|---|---|---|---|
+| Home: 10 kWh, 5 kWp in Lisbon, BTN simple | −€1,260 | +€3,744 (saves €811 a year for €6,000) | +€2,484 |
+| Business: 60 kWh, 30 kWp, BTE | −€10,991 | +€30,198 (saves €5,231 a year for €27,000) | +€19,207 |
+| Grid: 60 kWh, arbitrage + 12 h of reserve | −€11,487 without the reserve | – | +€13,264 with €3,637 a year of reserve income (IRR 22.3 %, payback 5 years) |
+
+So the PV pays for itself many times over, and the battery added to it still loses money at
+these costs: the PV carries the project. For the grid battery, the reserve income turns the NPV
+from negative to positive. That figure is an upper bound, because of the limits above.
 
 ---
 
@@ -2669,12 +2728,13 @@ temperature dependence is applied: TUM's cells stored at 45 °C aged no faster t
   trend other than inflation. The daily dispatch has perfect foresight of the day's prices, so the revenue is an upper
   bound for day-ahead arbitrage; planning on the previous day's prices gives the lower bound
   (79–87 % of the margin on the 2023–2025 prices, Section 9.2), and a forecast-driven bid lies
-  in between. Intraday and ancillary-service prices were not used. The home and business
+  in between. Intraday prices and ancillary services other than the secondary reserve band
+  (Section 9.9, availability only, without activation) were not used. The home and business
   cases (Section 9.7) run on hourly steps with fixed rules, one PV year and one tariff year,
   without VAT. Prices and grid fees rise with Banco de Portugal's inflation
   projections to 2028, then 2 %.
   Other limitations: no degradation of the efficiency, no replacement, no subsidies, no
-  disposal cost and no ancillary services. The tax model is simplified (no derramas; the
+  disposal cost. The tax model is simplified (no derramas; the
   battery system's depreciation category is the closest listed one, as batteries are not
   listed) and the grid-fee rule after 2029 is unknown. Costs are US (NREL) and global
   (Benchmark) values converted to euro; European system costs may differ. The discount rate is for onshore wind, which is
@@ -2810,7 +2870,7 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 
 ### 13.4 Verification (automated tests)
 
-179 tests (`pytest -q`, about 10 min) run on every push through GitHub Actions
+182 tests (`pytest -q`, about 8 min) run on every push through GitHub Actions
 (`.github/workflows/tests.yml`, Python 3.12):
 
 | File | What it verifies |
@@ -2819,8 +2879,8 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 | `test_ageing.py` | Closed form matches BLAST-Lite stepping; published cycles to 80 % (Preger, Wittman, Ohneseit, Luh & Blank, Severson) are reproduced within stated bounds; trends (shallow cycling, heat, fast/cold charging, rest); the NMC life at 45 vs 35 °C (Zhu); the LFP knee keeps cycle life, lowers mid-life fade under fast charging and leaves slow charging unchanged; the LFP fade below 80 % against Wheeler's A123 cells; the second life after a knee faster than the model (UConn-MathWorks); the LFP calendar term within Stanford's cells at 24 °C and the heat term on Offenburg's 52 °C cells; NCA at the Panasonic level reproduces Preger and at the 50E level gives 1,200–1,900 cycles; the 50E's charge rate at 23 and 40 °C (Huang); the NMC model on 42 TUM MJ1 cells and the fast-charge warning; the sodium-ion constants refitted from TUM's data, full cycles within the four measured cells, calendar loss by SOC, the 20 % windows within their calendar loss; a used battery continues the new curve from its SOH; the NCA car at 100,000 km inside the AVILOO fleet band; range band; warnings |
 | `test_cooling.py` | Cooling options, pre-conditioning, longer NMC life with pre-conditioning in the cold |
 | `test_economics_environment.py` | TEA retirement and cash flows; best retirement threshold; cash-flow table adds up; grid fees only after 2029; income tax rates and loss carry-forward; daily arbitrage (buys cheap, sells dear, charges before discharging; planning on the previous day's prices never beats perfect foresight); fewer cycles a year last more years; the newest full price year; OMIE quarter-hours averaged to hours; sourced costs; CFB-IND total energy (70 % threshold, 1000 cycles/year cap); Degen data; LCA and TEA reports as PDF and Word, with the second-life section; NREL B2U repurposing cost; the reports carry their figures and a caption above every table; a used battery carries its energy share of making and recycling it (cut-off: none); the 50/50 second-life allocation lies between cut-off and all of the production; a battery that delivers no energy gives no carbon per kWh instead of an error; the TEA report of a home battery (no arbitrage wording, readable inputs); the car life and both lives on one timeline; each life's share of making and recycling; both reports follow the battery from the car into storage |
-| `test_site.py` | Load, PV and prices line up over a year; ERSE time periods; energy balance and SOC window every hour; no export without PV; time-of-use lowers the peak-hour power charge; the TEA's first year equals the bill saving; fixed savings only while the battery works; meter data checked (gaps, semicolons and decimal commas) |
-| `test_app.py` | The dashboard runs end to end for every chemistry; both lives and the car charging price option; the aged-cell (path) option shortens NMC life by a few percent; the home and business use cases; choosing the number of days never lowers the NPV; the Summary and Economics tabs give the same capacity leaving the car; the storage depth changes the second-life NPV; the battery test runs 365 cycles a year and the sidebar shows the car's equivalent full cycles; the price year and the weakest cell change the NPV; the Summary answers its four questions; a used vehicle starts every curve at its SOH and is priced as a second-life battery; cooling warnings; Sources tab |
+| `test_site.py` | Load, PV and prices line up over a year; ERSE time periods; energy balance and SOC window every hour; no export without PV; time-of-use lowers the peak-hour power charge; the TEA's first year equals the bill saving; fixed savings only while the battery works; the PV alone pays back from its own saving and loses its cost when it saves nothing; reserve income adds its discounted value while the battery works (hand calculation); meter data checked (gaps, semicolons and decimal commas) |
+| `test_app.py` | The dashboard runs end to end for every chemistry; both lives and the car charging price option; the aged-cell (path) option shortens NMC life by a few percent; the home and business use cases, with the PV in the project (PV + battery = PV alone + battery); the secondary reserve raises the grid NPV; choosing the number of days never lowers the NPV; the Summary and Economics tabs give the same capacity leaving the car; the storage depth changes the second-life NPV; the battery test runs 365 cycles a year and the sidebar shows the car's equivalent full cycles; the price year and the weakest cell change the NPV; the Summary answers its four questions; a used vehicle starts every curve at its SOH and is priced as a second-life battery; cooling warnings; Sources tab |
 | `test_update.py` | Measurement update: no change when the data agree, moves towards the data, prior holds against few noisy points; CSV reading; Severson curves match the published cycle lives |
 | `test_estimator.py` | The SOC estimate settles within 3 points of the truth from a 50 % start, and the SOH estimate is within 3 points, for the new and an aged NMC cell; the real Tesla charge; a year of a home storage system (SOC within 4 points RMS, rest-to-rest capacity within 5 % of the counted one); HG2 drive cycles at 0–40 °C within 5.5 points (UDDS-fitted resistance); the hysteresis fit recovers a known 30 mV; with hysteresis the SOC error on partial LFP cycles is less than half of that without |
 | `test_pack.py` | Coolant energy balance; more flow, smaller spread; hotter LFP cells age faster; no heat, identical cells; Baumhöfer's spread recomputed, Severson's as an upper bound; weakest cell and cell-to-cell factor |
@@ -2981,8 +3041,8 @@ own machine, reported problems and decided which results to keep.
   HPPC and EIS check-ups; their data (osf.io/qsabn) would give that term and the M50's
   resistance growth, and are not yet used.
 - **Revenue.** A price outlook (2023–2025 are in; Section 9.4), a forecast-driven bid between
-  the perfect-foresight and previous-day bounds (Section 9.2), and intraday and
-  ancillary-service revenues.
+  the perfect-foresight and previous-day bounds (Section 9.2), intraday trading, and the
+  reserve's activation energy and wear (Section 9.9, which counts the band availability only).
 
 ---
 

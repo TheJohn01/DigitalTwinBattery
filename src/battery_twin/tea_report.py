@@ -92,7 +92,8 @@ LABELS = {"capex_eur_kwh": "System cost, CAPEX (€/kWh)", "capacity_kwh": "Pack
           "write_off_at_retirement": "Book value written off at retirement",
           "irc_surcharges": "IRC surcharges (state, municipal)",
           "disposal_cost": "Disposal cost (€)",
-          "fixed_savings_eur_yr": "Peak-hour power charge avoided (€/year, 2025)"}
+          "fixed_savings_eur_yr": "Peak-hour power charge avoided (€/year, 2025)",
+          "reserve_income_eur_yr": "Secondary reserve (aFRR) band income (€/year, 2025)"}
 
 
 def _value(v):
@@ -243,7 +244,11 @@ def build_tea_report(chemistry, run, tea_inputs, prices, fee_case, lca_ind=None,
             "case study, a standalone battery with a 23.7 % project IRR earned only $747 of its "
             "$2,771/kW revenue from energy arbitrage, the rest from resource adequacy (capacity), "
             "frequency regulation and reserves. Commercial projects therefore stack services; "
-            "this assessment values arbitrage alone, so it is a lower bound for a real project.")
+            + (f"here the battery also earns {_eur(i['reserve_income_eur_yr'])} a year (2025 "
+               "money) from the secondary reserve band (aFRR), without the energy or wear of "
+               "its activation." if i["reserve_income_eur_yr"] > 0 else
+               "this assessment values arbitrage alone, so it is a lower bound for a real "
+               "project."))
     doc.p(
         "Cell, inverter and installation costs fall quickly (BloombergNEF: stationary packs at "
         f"${BNEF_STATIONARY_PACK_USD_KWH:g}/kWh in 2025), so results depend strongly on the "

@@ -17,7 +17,8 @@ from battery_twin.environment import CFB_KEY
 from battery_twin.lca_report import lca_results
 from battery_twin.pack import pack_ageing
 from battery_twin.report_doc import fmt_number
-from battery_twin.site import period_shares, simulate_site, site_tea_inputs, TARIFFS, year_frame
+from battery_twin.site import (period_shares, pv_saving, simulate_site, site_tea_inputs, TARIFFS,
+                              year_frame)
 
 VALIDATION_FIGURE = Path(__file__).parents[1] / "docs" / "calibration_fit.png"
 # Dewpoint aqua, leaf and line colours: the same in Daylight and Dusk, so they read on both
@@ -122,7 +123,8 @@ def site_analysis(profile, annual_kwh, pv_kwp, pv_site, battery_kwh, tariff, rte
     mode = "self" if tariff.startswith("BTN") else "tou"
     flows = simulate_site(year, battery_kwh, 0.5 * battery_kwh, 0.8, rte, mode, shares)
     inputs, saving = site_tea_inputs(year, flows, tariff, battery_kwh, rte)
-    totals = {"load": year["load"].sum(), "pv": year["pv"].sum(), **flows.sum().to_dict()}
+    totals = {"load": year["load"].sum(), "pv": year["pv"].sum(), **flows.sum().to_dict(),
+              "pv_saving": pv_saving(year, tariff) if pv_kwp > 0 else 0.0}
     return inputs, saving, totals
 
 

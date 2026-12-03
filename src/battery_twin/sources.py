@@ -367,6 +367,25 @@ SOURCES = [
                  "Faro (crystalline silicon, 14 % losses, optimal tilt)",
      "Link": "https://re.jrc.ec.europa.eu/pvg_tools/"},
     {"Area": "Economics (TEA)",
+     "Reference": "Fraunhofer ISE (2026). Photovoltaics Report, 1 December 2026: Quick Facts "
+                  "(price of a 10 kWp rooftop system in Germany, end of 2025) and PV system "
+                  "lifetime and degradation.",
+     "Used for": "PV in the project: system cost 1,200 €/kWp (home) and 900 €/kWp (business), "
+                 "from the 900-1,500 €/kWp range; 25-year life; 0.7 % less output a year",
+     "Link": "https://www.ise.fraunhofer.de/content/dam/ise/de/documents/publications/studies/"
+             "Photovoltaics-Report.pdf"},
+    {"Area": "Economics (TEA)",
+     "Reference": "NREL (2025). Annual Technology Baseline 2025: residential and commercial PV "
+                  "(fixed O&M and system cost).",
+     "Used for": "PV in the project: O&M of about 1 % of the system cost a year",
+     "Link": "https://atb.nrel.gov/electricity/2025/residential_pv"},
+    {"Area": "Economics (TEA)",
+     "Reference": "ERSE (2025). Parâmetros de regulação para o período 2026 a 2029 "
+                  "(December 2025), p. 29.",
+     "Used for": "Grid battery: secondary reserve (aFRR) band price, 34.6 €/MW per hour "
+                 "(mean of 2025 up to July)",
+     "Link": "https://www.erse.pt/media/dzdijgko/par%C3%A2metros-2026-2029.pdf"},
+    {"Area": "Economics (TEA)",
      "Reference": "EY (2025). Tax Alert: Proposta de Lei do Orçamento do Estado para 2026.",
      "Used for": "Corporate income tax (IRC): 19 % in 2026, 18 % in 2027, 17 % from 2028",
      "Link": ""},

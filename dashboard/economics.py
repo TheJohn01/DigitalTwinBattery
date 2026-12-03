@@ -11,14 +11,16 @@ import streamlit as st
 from battery_twin.ageing import (add_rest, cut_at_data_end, cycles_to_80, DC_FAST_C,
                                  EV_FIELD_SCALE, life_quantiles, MIN_SOH, predict_capacity,
                                  predict_from, second_life_curve, storage_cycle)
-from battery_twin.economics import (arbitrage_prices, B2U_BUY_USD_KWH_LEFT,
+from battery_twin.economics import (AFRR_BAND_EUR_MW_H, arbitrage_prices, B2U_BUY_USD_KWH_LEFT,
                                     B2U_REPURPOSING_USD_KWH, calculate_tea, capex_source,
                                     car_life_cash_flows, DC_CHARGE_EUR_KWH,
                                     FIXED_ELECTRICITY_PRICE, FIXED_SPREAD, GRID_FEE_SCENARIOS,
                                     INFLATION, inflation_text, irc_text, LAZARD_WACC,
                                     NREL_LIFETIME_YEARS, NREL_SYSTEM_USD_KWH, om_text,
                                     PNNL_RTE_NO_AUX, PNNL_RTE_WITH_AUX, POWER_CONVERSION_RTE,
-                                    price_files, repurposed_pack_usd_kwh,
+                                    price_files, PV_CAPEX_EUR_KWP, PV_DEGRADATION,
+                                    PV_LIFETIME_YEARS, PV_OM_SHARE, pv_project,
+                                    repurposed_pack_usd_kwh, reserve_income_eur_yr,
                                     second_life_capex_eur_kwh, SECOND_LIFE_PACK_RANGE_USD,
                                     second_life_vs_new, START_YEAR, STEFFEN_WACC_PORTUGAL,
                                     system_capex_eur_kwh, tea_at_best_retirement,
@@ -126,8 +128,29 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                  "in the peak hours, which lowers the peak-hour power charge. Home and business use "
                  "a year of hourly load (E-Redes 2026 profiles or your meter data), PV (PVGIS) and "
                  "ERSE's 2026 tariffs (site.py).")
-        site = None
-        if not use_case_econ.startswith("Grid"):
+        site, reserve = None, 0.0
+        if use_case_econ.startswith("Grid"):
+            r1, r2, r3 = st.columns(3)
+            if r1.checkbox("Add secondary reserve (aFRR band) income",
+                           help="The battery also sells a symmetric secondary reserve band to REN "
+                                "in the hours it does not trade: it is paid for being available, "
+                                "per MW and hour."):
+                hours = r2.number_input("Reserve hours a day", min_value=0.0, max_value=24.0,
+                                        value=12.0, step=1.0,
+                                        help="Hours a day the band is offered; the rest of the "
+                                             "day is left for the arbitrage cycle.")
+                band_price = r3.number_input(
+                    "Band price (€/MW per hour)", min_value=0.0, value=AFRR_BAND_EUR_MW_H,
+                    step=1.0, help="Mean secondary band price in Portugal in 2025 up to July "
+                                   "(ERSE, Parâmetros de regulação 2026-2029, December 2025).")
+                reserve = reserve_income_eur_yr(pack_kwh, dod_run, hours, band_price)
+                st.caption(
+                    f"Reserve income: €{reserve:,.0f} a year (2025 money) for a ±"
+                    f"{pack_kwh * dod_run / 2:,.1f} kW band (it can be held for an hour either way "
+                    f"from half charge) offered {hours:g} hours a day. Left out: the energy the "
+                    "reserve moves when it is activated, the wear that adds, and the minimum bid "
+                    "size (a battery this small would take part through an aggregator).")
+        else:
             home = use_case_econ.startswith("Home")
             with st.expander("Site: load, PV, battery and tariff", expanded=True):
                 u1, u2, u3 = st.columns(3)
@@ -142,6 +165,18 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                 pv_kwp = u2.number_input("PV (kWp)", min_value=0.0, value=5.0 if home else 30.0,
                                          step=0.5)
                 pv_site = u2.selectbox("PV location (PVGIS 2023)", PV_SITES)
+                pv_capex = None
+                if pv_kwp > 0 and u2.checkbox(
+                        "Include the PV panels in the project",
+                        help="Count the PV's own cost and bill saving too, as if both were "
+                             "bought now. Unticked, the PV is already there."):
+                    pv_capex = u2.number_input(
+                        "PV system cost (€/kWp)", min_value=0.0, step=50.0,
+                        value=PV_CAPEX_EUR_KWP["home" if home else "business"],
+                        help="Fraunhofer ISE, Photovoltaics Report (December 2026): a 10 kWp "
+                             "rooftop system in Germany cost 900-1,500 €/kWp at the end of 2025. "
+                             "Default: the middle for a home, the low end for a larger business "
+                             "system. Set your quote.")
                 site_kwh = u3.number_input("Battery (kWh)", min_value=0.5,
                                            value=10.0 if home else 60.0, step=1.0)
                 tariff = u3.selectbox("Tariff (ERSE 2026, without VAT)",
@@ -176,6 +211,7 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                            if home else "")
                         + "The Environment tab and the second life keep the storage cycle.")
                     site = {"inputs": site_inputs, "kwh": site_kwh, "home": home,
+                            "pv": (pv_kwp, pv_capex, flows["pv_saving"]) if pv_capex is not None else None,
                             "text": (f"{use_case_econ}: one year of hourly load ({load_text}), PV "
                                      f"{pv_kwp:g} kWp at {pv_site} (PVGIS 2023) and the ERSE 2026 "
                                      f"{tariff} tariff without VAT; the {site_kwh:g} kWh battery "
@@ -195,6 +231,8 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                       "grid_fee_eur_kw_day": GRID_FEE_SCENARIOS[fee_case][1],
                       "charge_power_kw": pack_kwh * cc_run, "depreciation_rate": dep_rate}
         arbitrage_inputs, arb_market = tea_inputs, arb   # the Compare tab and the second life
+        if reserve:
+            tea_inputs = dict(tea_inputs, reserve_income_eur_yr=reserve)
         if site is not None:
             # one cycle a day at the site's mean depth, on the simulated test cycle (storage_cycle)
             prof = result["profile"]
@@ -263,6 +301,23 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                   help=f"Never = the investment is not paid back within the {int(years)}-year project.")
         e4.metric("Cost of stored energy (LCOS)",
                   f"€{lcos:.3f}/kWh" if math.isfinite(lcos) else "No energy delivered")
+        if site and site["pv"]:
+            pv_kwp, pv_capex, pv_saved = site["pv"]
+            pv = pv_project(pv_kwp, pv_capex, pv_saved, wacc, income_tax=not site["home"],
+                            depreciation_rate=dep_rate)
+            p1, p2, p3 = st.columns(3)
+            p1.metric("NPV: PV alone", fmt_eur(pv["NPV [€]"]))
+            p2.metric("NPV: battery (with the PV)", fmt_eur(tea["NPV [€]"]))
+            p3.metric("NPV: PV + battery", fmt_eur(pv["NPV [€]"] + tea["NPV [€]"]))
+            st.caption(
+                f"The PV alone saves €{pv_saved:,.0f} a year (2025 money; the bill without PV "
+                f"minus the bill with it) for €{pv['CAPEX [€]']:,.0f}, with O&M at "
+                f"{100 * PV_OM_SHARE:g} % of its cost a year and {100 * PV_DEGRADATION:g} % less "
+                f"output each year over {PV_LIFETIME_YEARS} years (Fraunhofer ISE; NREL ATB). The "
+                "battery's NPV is what it adds to a bill that already has the PV, so the two add "
+                "up to the project's NPV; each is counted over its own life"
+                + (f", the PV's tax depreciation at the battery's rate ({100 * dep_rate:g} % a "
+                   "year, a simplification)." if not site["home"] else "."))
         retired = tea["Retired in year"]
         if retired is None:
             st.caption(f"Investment €{tea['CAPEX [€]']:,.0f}; capacity left after {int(years)} years: "

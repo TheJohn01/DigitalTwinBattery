@@ -3,9 +3,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from battery_twin.economics import calculate_tea
-from battery_twin.site import (TARIFFS, bill, period_shares, read_load_csv, simulate_site,
-                               site_tea_inputs, year_frame)
+from battery_twin.economics import (calculate_tea, price_index_from_base, pv_project,
+                                    reserve_income_eur_yr, START_YEAR)
+from battery_twin.site import (TARIFFS, bill, period_shares, pv_saving, read_load_csv,
+                               simulate_site, site_tea_inputs, year_frame)
 
 
 @pytest.fixture(scope="module")
@@ -120,3 +121,27 @@ def test_meter_csv_with_semicolons_and_decimal_commas():
     comma = dot.to_csv(sep=";", index=False, decimal=",", float_format="%.6f")
     read = pd.read_csv(io.StringIO(comma), sep=None, engine="python")
     assert np.allclose(read_load_csv(read), read_load_csv(dot), rtol=1e-5)
+
+
+def test_pv_project_pays_its_cost_from_its_saving(home):
+    saving = pv_saving(home, "BTN simple")
+    assert 0 < saving < 0.25 * home["pv"].sum()          # below the dearest kWh for every kWh made
+    # nothing saved and no O&M: the NPV is minus the investment
+    nothing = pv_project(5.0, 1000.0, 0.0, 0.07, om_share=0.0)
+    assert nothing["NPV [€]"] == pytest.approx(-nothing["CAPEX [€]"])
+    npv = [pv_project(5.0, 1000.0, s, 0.07)["NPV [€]"] for s in (0.0, saving, 2 * saving)]
+    assert npv[0] < npv[1] < npv[2]
+    # the saving falls with the panels' degradation (0.7 %/year), after inflation
+    rev = pv_project(5.0, 1000.0, saving, 0.07)["Table"]["Revenue [€]"].to_numpy()
+    index = np.array([price_index_from_base(START_YEAR + y) for y in range(2)])
+    assert rev[1] / index[1] / (rev[0] / index[0]) == pytest.approx(0.993)
+
+
+def test_reserve_income_adds_its_discounted_value_while_the_battery_works():
+    assert reserve_income_eur_yr(60, 0.8, 12) == pytest.approx(34.6 / 1000 * 24 * 12 * 365)
+    curve = np.r_[np.ones(365 * 2), np.full(365 * 3, 0.6)]          # retired in year 3
+    base = dict(capex_eur_kwh=100.0, capacity_kwh=10.0, years=4, wacc=0.07, income_tax=False)
+    gain = (calculate_tea(curve, reserve_income_eur_yr=1000.0, **base)["NPV [€]"]
+            - calculate_tea(curve, **base)["NPV [€]"])
+    by_hand = sum(1000.0 * price_index_from_base(START_YEAR + y - 1) / 1.07 ** y for y in (1, 2))
+    assert gain == pytest.approx(by_hand)
