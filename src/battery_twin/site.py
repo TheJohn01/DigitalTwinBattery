@@ -193,6 +193,20 @@ def bill(year, flows, tariff_name):
     return energy + power - sold, power
 
 
+def pv_only(year):
+    """Hourly flows with the PV and no battery: the load the PV leaves, and its surplus."""
+    return {"import": np.maximum(year["load"] - year["pv"], 0.0),
+            "export": np.maximum(year["pv"] - year["load"], 0.0)}
+
+
+def pv_saving(year, tariff_name):
+    """The PV's own yearly bill saving [2025 €]: the bill without PV (all load bought, nothing
+    sold) minus the bill with PV and no battery."""
+    no_pv = {"import": year["load"], "export": np.zeros(len(year))}
+    return float((bill(year, no_pv, tariff_name)[0] - bill(year, pv_only(year), tariff_name)[0])
+                 / price_index_from_base(TARIFF_YEAR))
+
+
 def site_tea_inputs(year, flows, tariff_name, capacity_kwh, rte):
     """The battery's effect on the bill as inputs of economics.calculate_tea, in 2025 money
     (the base year of its prices): electricity_price = mean value of a kWh charged (the sale
@@ -201,9 +215,7 @@ def site_tea_inputs(year, flows, tariff_name, capacity_kwh, rte):
     saving; dod = energy delivered a year / (365 x capacity), one cycle a day.
     Returns (TEA inputs, the yearly bill saving in 2025 €), or (None, 0) if it never discharges."""
     t = TARIFFS[tariff_name]
-    no_battery = {"import": np.maximum(year["load"] - year["pv"], 0.0),
-                  "export": np.maximum(year["pv"] - year["load"], 0.0)}
-    cost0, power0 = bill(year, no_battery, tariff_name)
+    cost0, power0 = bill(year, pv_only(year), tariff_name)
     cost1, power1 = bill(year, flows, tariff_name)
     deflate = price_index_from_base(TARIFF_YEAR)
     out = float(flows["discharge"].sum())

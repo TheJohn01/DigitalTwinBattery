@@ -164,6 +164,27 @@ def test_home_and_business_use_cases(case):
     assert any("Bill saving in the first year" in c.value for c in at.caption)
     if case.startswith("Business"):
         assert any("peak-hour power charge" in c.value for c in at.caption)
+    # with the PV in the project: the project's NPV is the PV's plus the battery's
+    [c for c in at.checkbox if c.label.startswith("Include the PV panels")][0].check().run()
+    assert not at.exception
+    npv = {m.label: float(m.value.replace("€", "").replace(",", "")) for m in at.metric
+           if m.label.startswith("NPV: ")}
+    assert npv["NPV: battery (with the PV)"] == float(npv_site.replace("€", "").replace(",", ""))
+    assert abs(npv["NPV: PV + battery"] - npv["NPV: PV alone"]
+               - npv["NPV: battery (with the PV)"]) <= 1          # each rounded to the euro
+
+
+def test_grid_battery_with_secondary_reserve_income():
+    at = AppTest.from_file(APP, default_timeout=300)
+    at.run()
+    at.button[0].click().run()
+    npv = lambda: float([m.value for m in at.metric if m.label == "Net present value"][0]
+                        .replace("€", "").replace(",", ""))
+    before = npv()
+    [c for c in at.checkbox if c.label.startswith("Add secondary reserve")][0].check().run()
+    assert not at.exception
+    assert npv() > before
+    assert any(c.value.startswith("Reserve income") for c in at.caption)
 
 
 def test_choosing_the_number_of_days_never_lowers_the_npv():
