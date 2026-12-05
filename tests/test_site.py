@@ -145,3 +145,32 @@ def test_reserve_income_adds_its_discounted_value_while_the_battery_works():
             - calculate_tea(curve, **base)["NPV [€]"])
     by_hand = sum(1000.0 * price_index_from_base(START_YEAR + y - 1) / 1.07 ** y for y in (1, 2))
     assert gain == pytest.approx(by_hand)
+
+
+def test_meter_csv_with_day_first_dates():
+    import io
+    t = pd.date_range("2025-01-01", periods=365 * 96, freq="15min")   # starts on 01/01: ambiguous
+    rows = [f"{x:%d/%m/%Y %H:%M};0,1" for x in t]
+    day_first = pd.read_csv(io.StringIO("data;kwh\n" + "\n".join(rows)), sep=";")
+    iso = pd.DataFrame({"t": t.strftime("%Y-%m-%d %H:%M"), "kwh": 0.1})
+    assert np.allclose(read_load_csv(day_first), read_load_csv(iso))
+
+
+def test_eredes_export_is_read_as_kwh_per_interval_start():
+    import io
+    from battery_twin.site import read_eredes_xlsx
+    start = pd.date_range("2025-01-01", periods=365 * 96, freq="15min")
+    kw = 1.0 + start.hour.to_numpy()            # differs by hour: a 15-minute shift shows
+    end = start + pd.Timedelta(minutes=15)      # the export stamps each interval at its end
+    meta = [["Dados Globais", None, None], ["CPE", None, None], ["Intervalo:", "15 min", None],
+            ["Data", "Hora", "Consumo medido na IC, Ativa (kW)"]]
+    rows = [[f"{t:%Y/%m/%d}", f"{t:%H:%M}", f"{p:g}".replace(".", ",")] for t, p in zip(end, kw)]
+    buf = io.BytesIO()
+    pd.DataFrame(meta + rows).to_excel(buf, header=False, index=False)
+    got = read_load_csv(read_eredes_xlsx(buf))
+    want = read_load_csv(pd.DataFrame({"t": start, "kwh": kw * 0.25}))
+    assert np.allclose(got, want) and abs(got.sum() - (kw * 0.25).sum()) / got.sum() < 0.01
+    buf = io.BytesIO()
+    pd.DataFrame({"t": start[:10], "kwh": 0.1}).to_excel(buf, index=False)
+    with pytest.raises(ValueError):
+        read_eredes_xlsx(buf)

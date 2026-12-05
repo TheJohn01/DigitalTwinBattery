@@ -37,3 +37,7 @@ dataframeHeaderBackgroundColor = "#1b5687"
 chartCategoricalColors = ["#62c6f7", "#2bb8e6", "#7ed957", "#ffd257", "#a6c2d9", "#9be37a"]
 baseRadius = "14px"                   # radius-md
 buttonRadius = "full"                 # radius-pill
+
+# A year of 15-minute meter data is about 1 MB; uploads are parsed in the app's one shared process.
+[server]
+maxUploadSize = 10                    # MB

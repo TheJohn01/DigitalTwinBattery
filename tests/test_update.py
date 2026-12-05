@@ -69,3 +69,18 @@ def test_read_measurements_semicolons_and_decimal_commas():
     n, soh = read_measurements(df, max_cycle=2000)
     assert list(n) == [100, 200, 300]
     assert np.allclose(soh, [0.99, 0.98, 0.97])
+
+
+def test_read_csv_upload_semicolons_decimal_commas_and_empty_files():
+    import io
+    import pytest
+    from battery_twin.update import read_csv_upload
+    # Excel in a Portuguese locale, no header: split on ";", not on the decimal comma
+    body = "".join(f"{c};{100 - c / 100:.1f}\n".replace(".", ",") for c in range(100, 600, 100))
+    cycles, soh = read_measurements(read_csv_upload(io.BytesIO(body.encode()), header=None), 5000)
+    assert list(cycles) == [100, 200, 300, 400, 500]
+    assert np.allclose(soh, [0.99, 0.98, 0.97, 0.96, 0.95])
+    assert read_csv_upload(io.BytesIO(b"t,kwh\n2025-01-01 00:00,0.1\n")).shape == (1, 2)
+    for empty in (b"", b"\n", b"  \n"):
+        with pytest.raises(ValueError):
+            read_csv_upload(io.BytesIO(empty))

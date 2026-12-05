@@ -29,7 +29,8 @@ from battery_twin.environment import (GRID_G_CO2_PER_KWH, production_factors,
                                       REPURPOSING_KWH_PER_KWH, second_life_carbon, two_life_lca)
 from battery_twin.lca_report import lca_results
 from battery_twin.report_doc import fmt_eur
-from battery_twin.site import PROFILE_CLASSES, PV_SITES, read_load_csv, TARIFFS
+from battery_twin.site import PROFILE_CLASSES, PV_SITES, read_eredes_xlsx, read_load_csv, TARIFFS
+from battery_twin.update import read_csv_upload
 from battery_twin.tea_report import build_tea_report, STATEMENT as TEA_STATEMENT
 
 from dashboard.common import (arbitrage_days, capex_for, default_price_file, DEW_AQUA, DEW_LEAF,
@@ -160,8 +161,13 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                                          value=10612.0 if home else 60000.0,
                                          help="Mean in 2024: BTN B 10,612 kWh, BTN A 13,878 kWh "
                                               "(E-Redes).")
-                meter = u1.file_uploader("Or your own meter data (CSV: date-time, kWh per "
-                                         "interval, at least a year)", type="csv", key="site_meter")
+                meter = u1.file_uploader(
+                    "Or your own meter data (at least a year)", type=["csv", "xlsx"],
+                    accept_multiple_files=True, key="site_meter",
+                    help="The Excel file of the E-Redes Balcão Digital (Consumos, 15 min; "
+                         "several files, e.g. one a month, are joined), or a CSV: date-time, "
+                         "kWh per interval. With PV already installed the meter sees only what "
+                         "comes from the grid, not the whole load.")
                 pv_kwp = u2.number_input("PV (kWp)", min_value=0.0, value=5.0 if home else 30.0,
                                          step=0.5)
                 pv_site = u2.selectbox("PV location (PVGIS 2023)", PV_SITES)
@@ -182,9 +188,13 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                 tariff = u3.selectbox("Tariff (ERSE 2026, without VAT)",
                                       [k for k in TARIFFS if k.startswith("BTN") == home])
                 load = None
-                if meter is not None:
+                if meter:
                     try:
-                        load = read_load_csv(pd.read_csv(meter, sep=None, engine="python"))  # , ; or tab
+                        tables = [read_eredes_xlsx(f) if f.name.lower().endswith(".xlsx")
+                                  else read_csv_upload(f).iloc[:, :2].set_axis(["t", "kwh"], axis=1)
+                                  for f in meter]
+                        # months exported twice (overlapping files) count once
+                        load = read_load_csv(pd.concat(tables).drop_duplicates("t"))
                     except (ValueError, UnicodeDecodeError) as err:
                         st.warning(f"Meter data not used: {err}")
                 site_inputs, saving, flows = site_analysis(profile, annual, pv_kwp, pv_site,

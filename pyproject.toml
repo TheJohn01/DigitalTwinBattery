@@ -21,8 +21,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-app = ["streamlit>=1.52", "plotly>=5.20"]   # 1.52: download data built on click
-dev = ["pytest>=8.0", "streamlit>=1.52", "plotly>=5.20"]
+# streamlit 1.52: download data built on click; openpyxl: the E-Redes Excel meter export
+app = ["streamlit>=1.52", "plotly>=5.20", "openpyxl>=3.1"]
+dev = ["pytest>=8.0", "streamlit>=1.52", "plotly>=5.20", "openpyxl>=3.1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
