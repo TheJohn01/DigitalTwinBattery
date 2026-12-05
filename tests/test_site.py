@@ -145,3 +145,12 @@ def test_reserve_income_adds_its_discounted_value_while_the_battery_works():
             - calculate_tea(curve, **base)["NPV [€]"])
     by_hand = sum(1000.0 * price_index_from_base(START_YEAR + y - 1) / 1.07 ** y for y in (1, 2))
     assert gain == pytest.approx(by_hand)
+
+
+def test_meter_csv_with_day_first_dates():
+    import io
+    t = pd.date_range("2025-01-01", periods=365 * 96, freq="15min")   # starts on 01/01: ambiguous
+    rows = [f"{x:%d/%m/%Y %H:%M};0,1" for x in t]
+    day_first = pd.read_csv(io.StringIO("data;kwh\n" + "\n".join(rows)), sep=";")
+    iso = pd.DataFrame({"t": t.strftime("%Y-%m-%d %H:%M"), "kwh": 0.1})
+    assert np.allclose(read_load_csv(day_first), read_load_csv(iso))

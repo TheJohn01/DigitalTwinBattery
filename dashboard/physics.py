@@ -14,7 +14,8 @@ from battery_twin.estimator import estimate
 from battery_twin.pack import (CELL_LOG_LIFE_SD, COOLANTS, mean_heat_w, PACK_VOLTAGE,
                                spread_factor, weakest_cell_curve)
 from battery_twin.report_doc import fmt_number
-from battery_twin.update import read_measurements, update_scale, updated_curve
+from battery_twin.update import (read_csv_upload, read_measurements, update_scale,
+                                 updated_curve)
 
 from dashboard.common import (cycle_charts, cycles_text, DEW_AQUA, LFP_SHAPE_FIGURE, pack_lives,
                               table, tea_horizon, VALIDATION_FIGURE)
@@ -184,8 +185,8 @@ def render(*, cc_run, cd_run, cells_needed, chem, cool_run, cpy_run, cycles_df, 
             if upload is not None:
                 curve = projection["SOH [%]"].to_numpy() / 100.0      # the battery test
                 try:
-                    n_meas, soh_meas = read_measurements(pd.read_csv(upload, header=None, sep=None, engine="python"),
-                                                       len(curve))
+                    n_meas, soh_meas = read_measurements(read_csv_upload(upload, header=None),
+                                                         len(curve))
                 except (ValueError, UnicodeDecodeError):     # pandas parser errors are ValueErrors
                     n_meas, soh_meas = [], []
                 if len(n_meas) < 3:

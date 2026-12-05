@@ -22,6 +22,7 @@ Data:
 shortcut: hourly steps (contracted power, a 15-minute maximum, is not reduced in the results);
 upgrade with 15-minute meter data.
 """
+
 import numpy as np
 import pandas as pd
 
@@ -121,7 +122,9 @@ def read_load_csv(df):
     Raises ValueError if the data cannot be used."""
     if df.shape[1] < 2:
         raise ValueError("Need two columns: date-time and kWh.")
-    t = pd.to_datetime(df.iloc[:, 0], errors="coerce", dayfirst=False)
+    # dd/mm/yyyy (Portuguese) is read day first; year-first dates are unambiguous either way
+    dayfirst = df.iloc[:, 0].astype(str).str.match(r"\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{4}").mean()
+    t = pd.to_datetime(df.iloc[:, 0], errors="coerce", dayfirst=bool(dayfirst > 0.5))
     e = to_number(df.iloc[:, 1])
     ok = t.notna() & e.notna()
     if (e[ok] < 0).any():

@@ -23,6 +23,9 @@ What the update does and does not do (Severson LFP test cells, Kirkaldy NMC cell
 prior_sd = 0.24 is the typical error of the LFP fast-charge fit (x1.27 in cycle life).
 The twin's fade is close to linear in cycles, so an error of x1.27 in life is about x1.27 in k.
 """
+import csv
+import io
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize_scalar
@@ -58,6 +61,21 @@ def to_number(col):
     """Numbers from a column, decimal comma or dot (Excel in a Portuguese locale writes 0,95);
     anything else is NaN."""
     return pd.to_numeric(col.astype(str).str.replace(",", ".", regex=False), errors="coerce")
+
+
+def read_csv_upload(file, **kwargs):
+    """An uploaded CSV file (bytes, e.g. Streamlit's UploadedFile) as a table. The separator is
+    ";" when the first line has one: Excel in a Portuguese locale writes 100;99,0, which a
+    guessed separator would split on the decimal comma. Otherwise pandas guesses it.
+    Raises ValueError for an empty or unreadable file (pandas raises csv.Error for some)."""
+    text = file.getvalue().decode("utf-8-sig")
+    if not text.strip():
+        raise ValueError("The file is empty.")
+    sep = ";" if ";" in text.splitlines()[0] else None
+    try:
+        return pd.read_csv(io.StringIO(text), sep=sep, engine="python", **kwargs)
+    except csv.Error as err:
+        raise ValueError(f"Could not read the file: {err}") from err
 
 
 def read_measurements(df, max_cycle):

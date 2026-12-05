@@ -30,6 +30,7 @@ from battery_twin.environment import (GRID_G_CO2_PER_KWH, production_factors,
 from battery_twin.lca_report import lca_results
 from battery_twin.report_doc import fmt_eur
 from battery_twin.site import PROFILE_CLASSES, PV_SITES, read_load_csv, TARIFFS
+from battery_twin.update import read_csv_upload
 from battery_twin.tea_report import build_tea_report, STATEMENT as TEA_STATEMENT
 
 from dashboard.common import (arbitrage_days, capex_for, default_price_file, DEW_AQUA, DEW_LEAF,
@@ -184,7 +185,7 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                 load = None
                 if meter is not None:
                     try:
-                        load = read_load_csv(pd.read_csv(meter, sep=None, engine="python"))  # , ; or tab
+                        load = read_load_csv(read_csv_upload(meter))
                     except (ValueError, UnicodeDecodeError) as err:
                         st.warning(f"Meter data not used: {err}")
                 site_inputs, saving, flows = site_analysis(profile, annual, pv_kwp, pv_site,
