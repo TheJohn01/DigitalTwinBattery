@@ -16,12 +16,12 @@ structure but conformity has not been checked, and the study has not been review
 import math
 
 from . import __version__
-from .ageing import MIN_SOH, cycles_to
+from .ageing import LIFE_LOG_SD, MIN_SOH, cycles_to
 from .chemistry import CHEMISTRIES
 from .economics import (BNEF_STATIONARY_PACK_USD_KWH, GRID_FEE_EXEMPT_UNTIL, LAZARD_WACC,
                         PNNL_RTE_NO_AUX, PNNL_RTE_WITH_AUX, POWER_CONVERSION_RTE, TAX_LOSS_CAP,
-                        best_retirement, calculate_tea, inflation_text, sensitivity,
-                        tea_documentation, with_defaults)
+                        best_retirement, calculate_tea, inflation_text, npv_draws,
+                        price_year_cases, sensitivity, tea_documentation, with_defaults)
 from .environment import CFB_KEY, CFB_USE_KEY, ECOTOX_KEY, WATER_KEY
 import numpy as np
 from matplotlib.figure import Figure
@@ -262,8 +262,12 @@ def build_tea_report(chemistry, run, tea_inputs, prices, fee_case, lca_ind=None,
     doc.p(
         "<b>Intended application:</b> estimate the profitability and cost of stored energy of "
         f"the simulated battery in {purpose}, and show which inputs drive them. "
-        "<b>Intended audience:</b> the project team and supervisors (internal). The study is "
-        "not intended for investment decisions or public comparisons.")
+        "<b>Intended audience:</b> the project team and supervisors. <b>Level:</b> a "
+        "pre-feasibility study, which shows whether a project is worth a detailed study, with "
+        "the range of outcomes in section 5. It is not fit to commit money: that needs the "
+        "project's own quotes, the warranty of the product bought, a price outlook and an "
+        "independent review. It is not fit for public comparisons either: that needs a "
+        "critical review.")
     doc.h2("1.2 Basis of production, functional unit and reference flow")
     doc.p(
         f"<b>Basis of production (ISO/TS 14076, 4.3):</b> one battery system of {pack:g} kWh "
@@ -557,6 +561,37 @@ def build_tea_report(chemistry, run, tea_inputs, prices, fee_case, lca_ind=None,
         rows.append([name, _eur(r["NPV [€]"]), _eur(r["LCOS [€/kWh]"], 3)])
     doc.table(rows, [9, 3.75, 3.75], caption="Scenarios, one change at a time from the base case.")
 
+    # the range of outcomes: every price year and both dispatch bounds, then all inputs at once
+    cases = (price_year_cases(run["c_charge"], run["c_discharge"], dod, rte, cpy)
+             if prices and not site and "c_charge" in run else None)
+    if cases is not None and len(cases):
+        rows = [["Price year", "Perfect foresight", "Previous-day plan"]]
+        for _, r in cases.iterrows():
+            rows.append([r["Price year"]] + [_eur(calculate_tea(**dict(
+                i, electricity_price=r[f"buy, {b}"], spread=r[f"spread, {b}"]))["NPV [€]"])
+                for b in ("perfect", "previous day")])
+        doc.table(rows, [5.5, 5.5, 5.5],
+                  caption="NPV on each year of OMIE prices, with perfect foresight of each day "
+                          "(an upper bound) and with each day planned on the previous day's "
+                          "prices (a lower bound).")
+    draws = npv_draws(i, cases, LIFE_LOG_SD.get(chemistry, 0.0))
+    p10, p50, p90 = np.percentile(draws, [10, 50, 90])
+    positive = 100 * float(np.mean(draws > 0))
+    doc.p(
+        f"<b>Range of outcomes.</b> All uncertain inputs drawn at once, {len(draws)} times: "
+        + ("a price year of the table at random, with a dispatch between the previous-day plan "
+           "and perfect foresight" if cases is not None and len(cases) else
+           "the value of each kWh delivered ±20 %")
+        + "; the cycle life by the ageing model's own error "
+        f"(×{math.exp(LIFE_LOG_SD.get(chemistry, 0.0)):.2f} for one standard deviation); the "
+        "system cost ±20 %"
+        + (", the reserve income ±20 %" if i["reserve_income_eur_yr"] > 0 else "")
+        + f"; the discount rate between {100 * i['wacc']:.1f} % and "
+        f"{100 * max(i['wacc'], LAZARD_WACC):.1f} % (Lazard's financing). The NPV is "
+        f"{_eur(p10)} at P10, {_eur(p50)} at P50 and {_eur(p90)} at P90, and positive in "
+        f"{positive:.0f} % of the draws. The ±20 % bands are the tornado's, an assumption, "
+        "not a sourced distribution; the retirement threshold stays the base case's.")
+
     # 6 Interpretation -----------------------------------------------------------------
     doc.h1("6. Interpretation: TEA combined with LCA (ISO/TS 14076, 6.7)")
     combined = [["Indicator per kWh delivered", "Value"],
@@ -577,17 +612,22 @@ def build_tea_report(chemistry, run, tea_inputs, prices, fee_case, lca_ind=None,
            "the discount rate is for onshore wind. <b>Conclusion.</b> "
            if site else
            "<b>Limitations.</b> One year of prices is repeated every year with perfect daily "
-           "foresight (an upper bound for arbitrage); costs are US and global values converted "
+           "foresight (an upper bound for arbitrage; section 5 gives the other price years "
+           "and the previous-day plan); costs are US and global values converted "
            "to euro; the discount rate is for onshore wind; the grid-fee rule after "
-           f"{GRID_FEE_EXEMPT_UNTIL} is not known; ancillary services are not valued. "
-           "<b>Conclusion.</b> ")
+           f"{GRID_FEE_EXEMPT_UNTIL} is not known; "
+           + ("ancillary services other than the secondary reserve band (its availability "
+              "only) are not valued. " if i["reserve_income_eur_yr"] > 0 else
+              "ancillary services are not valued. ")
+           + "<b>Conclusion.</b> ")
         + ("The bill saving does not pay back this battery at this system cost; a lower "
            "installed price, a larger PV surplus or a wider tariff spread would be needed."
            if npv < 0 and site else
            "Day-ahead arbitrage alone does not pay back this battery; stacking other services, "
            "a lower system cost or a longer cycle life would be needed." if npv < 0 else
-           "Under these inputs the battery pays back its investment; the sensitivity table "
-           "shows how robust that is."))
+           "Under these inputs the battery pays back its investment.")
+        + f" Across the ranges of section 5 the NPV is positive in {positive:.0f} % of the "
+          "draws.")
 
     # 7 Documentation ------------------------------------------------------------------
     doc.h1("7. Documentation (ISO/TS 14076, 7)")

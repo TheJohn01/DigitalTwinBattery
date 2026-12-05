@@ -517,6 +517,57 @@ def sensitivity(base_inputs, change=0.20, base_npv=None):
     return pd.DataFrame(rows)
 
 
+def price_year_cases(c_charge, c_discharge, dod, rte, cycles_per_year):
+    """The market input on every full year of OMIE prices, with perfect foresight and planned
+    on the previous day's prices (daily_arbitrage): buying price and spread of each, €/kWh."""
+    rows = []
+    for f in price_files():
+        prices = load_prices(f)
+        if prices["date"].nunique() < 365:
+            continue                                   # a partial year would skew the seasons
+        row = {"Price year": f.stem.rsplit("_", 1)[-1]}
+        for bound, backcast in (("perfect", False), ("previous day", True)):
+            a = arbitrage_prices(daily_arbitrage(prices, c_charge, c_discharge, dod, rte,
+                                                 backcast), cycles_per_year)
+            row[f"buy, {bound}"], row[f"spread, {bound}"] = a["electricity_price"], a["spread"]
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def npv_draws(base_inputs, price_cases=None, life_log_sd=0.0, n=500, width=0.20,
+              wacc_high=LAZARD_WACC, seed=0):
+    """Monte Carlo of the NPV, every input drawn at once (the tornado moves one at a time):
+    - prices: a price year of price_cases at random, and a dispatch between the previous-day
+      plan and perfect foresight (uniform); without price_cases, the spread +-width;
+    - cycle life: the curve's cycle axis stretched by exp(life_log_sd x N(0, 1)), the
+      ageing model's own error (ageing.LIFE_LOG_SD);
+    - CAPEX and reserve income +-width (uniform: the tornado's band, an assumption);
+    - discount rate between the base and wacc_high (Lazard's financing).
+    The retirement threshold stays the base case's. Returns the NPV of each draw [€]."""
+    rng = np.random.default_rng(seed)
+    i = with_defaults(base_inputs)
+    q = np.asarray(i["soh_curve"], dtype=float)
+    cycles = np.arange(1, len(q) + 1)
+    uniform = lambda: rng.uniform(1 - width, 1 + width)
+    npv = np.empty(n)
+    for k in range(n):
+        draw = dict(i)
+        if price_cases is not None and len(price_cases):
+            year, t = price_cases.iloc[rng.integers(len(price_cases))], rng.uniform()
+            for key, col in (("electricity_price", "buy"), ("spread", "spread")):
+                low, high = year[f"{col}, previous day"], year[f"{col}, perfect"]
+                draw[key] = low + t * (high - low)
+        else:
+            draw["spread"] = i["spread"] * uniform()
+        life = np.exp(life_log_sd * rng.standard_normal())
+        draw["soh_curve"] = np.interp(cycles / life, cycles, q, right=np.nan)
+        draw["capex_eur_kwh"] = i["capex_eur_kwh"] * uniform()
+        draw["reserve_income_eur_yr"] = i["reserve_income_eur_yr"] * uniform()
+        draw["wacc"] = rng.uniform(i["wacc"], max(i["wacc"], wacc_high))
+        npv[k] = calculate_tea(**draw)["NPV [€]"]
+    return npv
+
+
 def car_life_cash_flows(ev_years, km_per_day, kwh_per_km, fast_share, charge_eff,
                         home_price, dc_price, resale_eur, start_year=START_YEAR, price_year=2026):
     """The battery's first life in a car, year by year: energy it delivers to the car
