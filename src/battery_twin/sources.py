@@ -361,6 +361,13 @@ SOURCES = [
                  "data is uploaded",
      "Link": "https://e-redes.pt/en/consumption-and-loss-profiles"},
     {"Area": "Economics (TEA)",
+     "Reference": "E-Redes (2024). Calculations for the consumption-injection (guide to the "
+                  "15-minute readings exported from the Balcão Digital).",
+     "Used for": "Home and business batteries: reading the uploaded E-Redes Excel file (mean "
+                 "kW per 15 minutes, stamped at the end of each interval)",
+     "Link": "https://e-redes.pt/sites/eredes/files/2024-08/"
+             "Calculations%20for%20the%20consumption-injection.pdf"},
+    {"Area": "Economics (TEA)",
      "Reference": "European Commission, Joint Research Centre. Photovoltaic Geographical "
                   "Information System (PVGIS) 5.3, hourly series 2023 (SARAH-3).",
      "Used for": "Home and business batteries: hourly PV yield per kWp at Lisboa, Porto and "

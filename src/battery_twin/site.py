@@ -147,6 +147,34 @@ def read_load_csv(df):
     return out * yearly / out.sum() if out.sum() > 0 else out
 
 
+def read_eredes_xlsx(file):
+    """Date-time and kWh per interval (the input of read_load_csv) from the Excel file the
+    E-Redes Balcão Digital exports ("Leituras"): a header row "Data", "Hora", "Consumo medido na
+    IC, Ativa (kW)", ... below some lines about the meter. Each value is the mean power [kW] of
+    the interval that ends at Data + Hora (00:15 ... 00:00 of the next day).
+    Raises ValueError if the file has no such table."""
+    try:
+        raw = pd.read_excel(file, header=None, dtype=str)
+    except Exception as err:        # openpyxl raises its own errors for a damaged file
+        raise ValueError(f"Could not read the Excel file: {err}") from err
+    if raw.shape[1] < 3:
+        raise ValueError("Not an E-Redes export: fewer than three columns.")
+    a, b = (raw.iloc[:, i].astype(str).str.strip() for i in (0, 1))
+    top = a.eq("Data") & b.eq("Hora")
+    cols = [str(c) for c in raw.loc[top].iloc[0]] if top.any() else []
+    use = [i for i, c in enumerate(cols) if c.startswith("Consumo medido")]
+    if not use:
+        raise ValueError("Not an E-Redes export: no 'Data', 'Hora', 'Consumo medido' header.")
+    body = raw.loc[top.idxmax() + 1:]
+    # Excel dates come as "2024-03-01 00:00:00", typed ones as "2024/03/01"; times "00:15[:00]"
+    day = body.iloc[:, 0].str[:10].str.replace("/", "-")
+    end = pd.to_datetime(day + " " + body.iloc[:, 1].str[:5], format="%Y-%m-%d %H:%M",
+                         errors="coerce")
+    step = end.sort_values().diff().median()                    # 15 min
+    kwh = to_number(body.iloc[:, use[0]]) * (step / pd.Timedelta(hours=1))
+    return pd.DataFrame({"t": (end - step).to_numpy(), "kwh": kwh.to_numpy()})
+
+
 def simulate_site(year, capacity_kwh, power_kw, dod=0.8, rte=0.9, mode="self", shares=None):
     """Hour-by-hour operation for one year. year: year_frame. The battery cycles between
     50 % -/+ dod/2 of capacity_kwh, at most power_kw, with the round-trip losses split evenly

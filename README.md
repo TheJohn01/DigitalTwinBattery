@@ -2014,9 +2014,13 @@ The Economics tab's **Use case** selector adds two cases to grid arbitrage
 
 **Data.**
 - **Load.** The E-Redes 2026 BTN profiles A, B or C times the annual consumption
-  (`data/eredes2026`, `scripts/import_eredes_profiles.py`), or the user's own meter data (a CSV
-  of date-time and kWh (comma, semicolon or tab separated; decimal dot or comma), 15-minute or hourly, at least a year with at least 90 % of its hours;
-  a gap is filled with that hour's mean, not counted as zero use).
+  (`data/eredes2026`, `scripts/import_eredes_profiles.py`), or the user's own meter data, at least a year with at least 90 % of its hours (a gap is
+  filled with that hour's mean, not counted as zero use). Either the Excel export of the E-Redes
+  Balcão Digital (several files, e.g. one a month, are joined): its "Consumo medido na IC" is the
+  mean power [kW] of the 15 minutes that end at the time shown, so kWh = kW × 0.25 and each value
+  moves to the start of its interval (E-Redes 2024). Or a CSV of date-time and kWh, 15-minute or
+  hourly (comma, semicolon or tab separated; decimal dot or comma; day-first dates read as such).
+  With PV already installed the meter sees only the energy from the grid, not the whole load.
 - **PV.** PVGIS 5.3 hourly yield per kWp for Lisboa, Porto or Faro in 2023 (`data/pvgis`,
   `scripts/download_pvgis.py`).
 - **Tariffs.** ERSE Diretiva 4/2026 (prices from 1 October 2026, without VAT), in the ERSE daily
@@ -2839,7 +2843,7 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 | `system_capex_eur_kwh`, `second_life_capex_eur_kwh` | economics.py | Sourced system costs in euro |
 | `car_life_cash_flows`, `two_life_timeline`, `two_life_lca` | economics.py, environment.py | The car life year by year (charging cost, resale), both lives on one discounted timeline, and each life's footprint |
 | `calculate_tea`, `sensitivity`, `second_life_vs_new` | economics.py | Cash flows, NPV, IRR, payback, LCOS; second life against a new LFP system, each retired at its own highest-NPV threshold |
-| `year_frame`, `simulate_site`, `bill`, `site_tea_inputs`, `read_load_csv` | site.py | A year of hourly load, PV and tariff; home self-consumption and business time-of-use operation; the bill; the saving as TEA inputs; meter data checked |
+| `year_frame`, `simulate_site`, `bill`, `site_tea_inputs`, `read_load_csv`, `read_eredes_xlsx` | site.py | A year of hourly load, PV and tariff; home self-consumption and business time-of-use operation; the bill; the saving as TEA inputs; meter data (CSV or E-Redes Excel) checked |
 | `with_defaults` | economics.py | TEA inputs completed with the defaults of `calculate_tea` (one place for them) |
 | `best_retirement` | economics.py | NPV for each retirement threshold and the best one |
 | `update_scale`, `updated_curve`, `read_measurements` | update.py | Measurement update of the predicted capacity |
@@ -2896,7 +2900,7 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 
 ### 13.4 Verification (automated tests)
 
-187 tests (`pytest -q`, about 8 min) run on every push through GitHub Actions
+188 tests (`pytest -q`, about 8 min) run on every push through GitHub Actions
 (`.github/workflows/tests.yml`, Python 3.12):
 
 | File | What it verifies |
@@ -2905,7 +2909,7 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 | `test_ageing.py` | Closed form matches BLAST-Lite stepping; published cycles to 80 % (Preger, Wittman, Ohneseit, Luh & Blank, Severson) are reproduced within stated bounds; trends (shallow cycling, heat, fast/cold charging, rest); the NMC life at 45 vs 35 °C (Zhu); the LFP knee keeps cycle life, lowers mid-life fade under fast charging and leaves slow charging unchanged; the LFP fade below 80 % against Wheeler's A123 cells; the second life after a knee faster than the model (UConn-MathWorks); the LFP calendar term within Stanford's cells at 24 °C and the heat term on Offenburg's 52 °C cells; NCA at the Panasonic level reproduces Preger and at the 50E level gives 1,200–1,900 cycles; the 50E's charge rate at 23 and 40 °C (Huang); the NMC model on 42 TUM MJ1 cells and the fast-charge warning; the sodium-ion constants refitted from TUM's data, full cycles within the four measured cells, calendar loss by SOC, the 20 % windows within their calendar loss; a used battery continues the new curve from its SOH; the NCA car at 100,000 km inside the AVILOO fleet band; range band; warnings |
 | `test_cooling.py` | Cooling options, pre-conditioning, longer NMC life with pre-conditioning in the cold |
 | `test_economics_environment.py` | TEA retirement and cash flows; best retirement threshold; cash-flow table adds up; grid fees only after 2029; income tax rates and loss carry-forward; daily arbitrage (buys cheap, sells dear, charges before discharging; planning on the previous day's prices never beats perfect foresight); fewer cycles a year last more years; the newest full price year; OMIE quarter-hours averaged to hours; sourced costs; CFB-IND total energy (70 % threshold, 1000 cycles/year cap); Degen data; LCA and TEA reports as PDF and Word, with the second-life section; NREL B2U repurposing cost; the reports carry their figures and a caption above every table; a used battery carries its energy share of making and recycling it (cut-off: none); the 50/50 second-life allocation lies between cut-off and all of the production; a battery that delivers no energy gives no carbon per kWh instead of an error; the TEA report of a home battery (no arbitrage wording, readable inputs); the TEA report's level (pre-feasibility), price-year table and range of outcomes, and its limitations when reserve income is on; the Monte Carlo equals the base case with no ranges, and the previous-day plan never beats perfect foresight on any price year; the car life and both lives on one timeline; each life's share of making and recycling; both reports follow the battery from the car into storage |
-| `test_site.py` | Load, PV and prices line up over a year; ERSE time periods; energy balance and SOC window every hour; no export without PV; time-of-use lowers the peak-hour power charge; the TEA's first year equals the bill saving; fixed savings only while the battery works; the PV alone pays back from its own saving and loses its cost when it saves nothing; reserve income adds its discounted value while the battery works (hand calculation); meter data checked (gaps, semicolons and decimal commas, day-first dates) |
+| `test_site.py` | Load, PV and prices line up over a year; ERSE time periods; energy balance and SOC window every hour; no export without PV; time-of-use lowers the peak-hour power charge; the TEA's first year equals the bill saving; fixed savings only while the battery works; the PV alone pays back from its own saving and loses its cost when it saves nothing; reserve income adds its discounted value while the battery works (hand calculation); meter data checked (gaps, semicolons and decimal commas, day-first dates, the E-Redes Excel export in kW at interval end) |
 | `test_app.py` | The dashboard runs end to end for every chemistry; both lives and the car charging price option; the aged-cell (path) option shortens NMC life by a few percent; the home and business use cases, with the PV in the project (PV + battery = PV alone + battery); the secondary reserve raises the grid NPV; choosing the number of days never lowers the NPV; the Summary and Economics tabs give the same capacity leaving the car; the storage depth changes the second-life NPV; the battery test runs 365 cycles a year and the sidebar shows the car's equivalent full cycles; the price year and the weakest cell change the NPV; the Summary answers its four questions; a used vehicle starts every curve at its SOH and is priced as a second-life battery; cooling warnings; Sources tab |
 | `test_update.py` | Measurement update: no change when the data agree, moves towards the data, prior holds against few noisy points; CSV reading (semicolons with decimal commas, empty files); Severson curves match the published cycle lives |
 | `test_estimator.py` | The SOC estimate settles within 3 points of the truth from a 50 % start, and the SOH estimate is within 3 points, for the new and an aged NMC cell; the real Tesla charge; a year of a home storage system (SOC within 4 points RMS, rest-to-rest capacity within 5 % of the counted one); HG2 drive cycles at 0–40 °C within 5.5 points (UDDS-fitted resistance); the hysteresis fit recovers a known 30 mV; with hysteresis the SOC error on partial LFP cycles is less than half of that without |
@@ -3255,6 +3259,7 @@ To cite this project, see `CITATION.cff`.
 99. Karger A., Wildfeuer L., Aygül D., Maheshwari A., Singer J. P., Jossen A. (2022). Modeling capacity fade of lithium-ion batteries during dynamic cycling considering path dependence. *J. Energy Storage* 52, 104718. https://doi.org/10.1016/j.est.2022.104718
 100. Röder F., Ramasubramanian S. (2022). A review and perspective on path dependency in batteries. *Energy Technol.* 10, 2200627. https://doi.org/10.1002/ente.202200627
 101. Wang Y., Ye S., Fan G., Wang Y., Zhou B., Pang T., Zhang X. (2026). A semi-empirical aging model considering the coupling effects of cycling and calendar aging. *J. Power Sources* 662, 238754.
+102. E-Redes (2024). Calculations for the consumption-injection (guide to the 15-minute readings of the Balcão Digital). https://e-redes.pt/sites/eredes/files/2024-08/Calculations%20for%20the%20consumption-injection.pdf
 
 The dashboard's **Sources** tab lists the same sources with what each is used for.
 
