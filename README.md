@@ -1963,6 +1963,19 @@ changes, so the tariff regulation and directive themselves are used).
 - **Tornado chart (ISO/TS 14076, sensitivity analysis):** the NPV change when CAPEX, the
   electricity price level, the price spread (selling, or avoided, minus buying price), the
   discount rate, the round-trip efficiency or the O&M cost change by ±20 %, one at a time.
+- **Range of outcomes (TEA report, section 5).** For grid arbitrage, the NPV on every full
+  year of OMIE prices (2023–2025), with perfect foresight and with each day planned on the
+  previous day's prices (`price_year_cases`). Then a Monte Carlo of 500 draws with every
+  uncertain input at once (`npv_draws`), giving the P10, P50 and P90 NPV and the share of
+  draws with a positive NPV:
+  - prices: a price year at random and a dispatch between the two bounds (home and business:
+    the value of a kWh delivered ±20 %);
+  - cycle life: the ageing model's own error (`LIFE_LOG_SD`, the spread of its fit, e.g.
+    ×1.42 for NMC);
+  - system cost and reserve income ±20 % (the tornado's band, an assumption, not a sourced
+    distribution);
+  - discount rate between the base 7.4 % and Lazard's 10.9 %.
+  The retirement threshold stays the base case's.
 - **Documentation (ISO/TS 14076, clause 7):** the Economics tab shows the yearly cash flows
   and downloads them as CSV, and downloads every input with its source or status as JSON.
 - **When to retire** (`best_retirement`, expander in the Economics tab). The tab gives the NPV
@@ -2055,11 +2068,24 @@ flowchart TD
     T["2. Technical analysis (6.3)<br/>simulated cell, ageing, efficiency, daily dispatch"]
     E["3. Economic analysis (6.4)<br/>method, inputs with sources, cash flows by year, results,<br/>end of life, second life vs a new system"]
     L["4. Life cycle assessment (6.5)<br/>LCA results of the same run"]
-    S["5. Sensitivity analysis (6.6)<br/>±20 % tornado table, scenarios"]
+    S["5. Sensitivity analysis (6.6)<br/>±20 % tornado table, scenarios,<br/>NPV on each price year (both dispatch bounds), P10/P50/P90"]
     I["6. Interpretation (6.7)<br/>LCOS and carbon per kWh, significant issues, limitations"]
     D["7. Documentation (7)<br/>assumptions, references"]
     A --> G --> T --> E --> L --> S --> I --> D
 ```
+
+**Level of the study.** The report calls itself a pre-feasibility study: it shows whether a
+project is worth a detailed study, with the range of outcomes in section 5. It is not fit to
+commit money or for public comparisons. To get there:
+- *Investment decisions* need the project's own inputs: installed-cost quotes in Portugal, the
+  cycle life and warranty of the product bought (here: models fitted to laboratory cells),
+  several years of PV and load, a 10–15-year price outlook, a dispatch that does not see the
+  day's prices, the reserve market's terms (prequalification, minimum bid, aggregator fee), a
+  project discount rate and tax advice; then an independent review of inputs and model.
+- *Public comparisons* need a critical review by a panel (ISO 14044, for the LCA's comparative
+  assertions), a check against the full text of the standards (only their public contents were
+  available), an LCA beyond screening (system inventory, primary data) and more than one cell
+  per chemistry.
 
 The abstract's context uses the run's own numbers, and its wording follows the use case:
 the title, goal, limitations and conclusion of a home or business report speak of the bill
@@ -2870,7 +2896,7 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 
 ### 13.4 Verification (automated tests)
 
-183 tests (`pytest -q`, about 8 min) run on every push through GitHub Actions
+185 tests (`pytest -q`, about 8 min) run on every push through GitHub Actions
 (`.github/workflows/tests.yml`, Python 3.12):
 
 | File | What it verifies |
@@ -2878,7 +2904,7 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 | `test_physics.py` | Capacity falls with cycles; hotter cells grow more SEI; Coulombic efficiency ≤ 100 %; sodium-ion, NCA and LFP match their commercial cells (capacity, efficiency; sodium-ion self-heating; LFP pulse resistance in the BYD 4680's measured range) and a warmer sodium-ion cell is more efficient; NMC capacity matches the measured 4.857 Ah and the calibration file is used; NMC delivers the measured 4.45 Ah at 3C, while a discharge a model cannot follow (NCA at 3C) is an error; the NMC core is warmer than its can and the detailed model plates lithium when charged cold; the NCA model's C/5 capacity and 0.75C warming match two Samsung 50E cells; first, middle and last windows |
 | `test_ageing.py` | Closed form matches BLAST-Lite stepping; published cycles to 80 % (Preger, Wittman, Ohneseit, Luh & Blank, Severson) are reproduced within stated bounds; trends (shallow cycling, heat, fast/cold charging, rest); the NMC life at 45 vs 35 °C (Zhu); the LFP knee keeps cycle life, lowers mid-life fade under fast charging and leaves slow charging unchanged; the LFP fade below 80 % against Wheeler's A123 cells; the second life after a knee faster than the model (UConn-MathWorks); the LFP calendar term within Stanford's cells at 24 °C and the heat term on Offenburg's 52 °C cells; NCA at the Panasonic level reproduces Preger and at the 50E level gives 1,200–1,900 cycles; the 50E's charge rate at 23 and 40 °C (Huang); the NMC model on 42 TUM MJ1 cells and the fast-charge warning; the sodium-ion constants refitted from TUM's data, full cycles within the four measured cells, calendar loss by SOC, the 20 % windows within their calendar loss; a used battery continues the new curve from its SOH; the NCA car at 100,000 km inside the AVILOO fleet band; range band; warnings |
 | `test_cooling.py` | Cooling options, pre-conditioning, longer NMC life with pre-conditioning in the cold |
-| `test_economics_environment.py` | TEA retirement and cash flows; best retirement threshold; cash-flow table adds up; grid fees only after 2029; income tax rates and loss carry-forward; daily arbitrage (buys cheap, sells dear, charges before discharging; planning on the previous day's prices never beats perfect foresight); fewer cycles a year last more years; the newest full price year; OMIE quarter-hours averaged to hours; sourced costs; CFB-IND total energy (70 % threshold, 1000 cycles/year cap); Degen data; LCA and TEA reports as PDF and Word, with the second-life section; NREL B2U repurposing cost; the reports carry their figures and a caption above every table; a used battery carries its energy share of making and recycling it (cut-off: none); the 50/50 second-life allocation lies between cut-off and all of the production; a battery that delivers no energy gives no carbon per kWh instead of an error; the TEA report of a home battery (no arbitrage wording, readable inputs); the car life and both lives on one timeline; each life's share of making and recycling; both reports follow the battery from the car into storage |
+| `test_economics_environment.py` | TEA retirement and cash flows; best retirement threshold; cash-flow table adds up; grid fees only after 2029; income tax rates and loss carry-forward; daily arbitrage (buys cheap, sells dear, charges before discharging; planning on the previous day's prices never beats perfect foresight); fewer cycles a year last more years; the newest full price year; OMIE quarter-hours averaged to hours; sourced costs; CFB-IND total energy (70 % threshold, 1000 cycles/year cap); Degen data; LCA and TEA reports as PDF and Word, with the second-life section; NREL B2U repurposing cost; the reports carry their figures and a caption above every table; a used battery carries its energy share of making and recycling it (cut-off: none); the 50/50 second-life allocation lies between cut-off and all of the production; a battery that delivers no energy gives no carbon per kWh instead of an error; the TEA report of a home battery (no arbitrage wording, readable inputs); the TEA report's level (pre-feasibility), price-year table and range of outcomes, and its limitations when reserve income is on; the Monte Carlo equals the base case with no ranges, and the previous-day plan never beats perfect foresight on any price year; the car life and both lives on one timeline; each life's share of making and recycling; both reports follow the battery from the car into storage |
 | `test_site.py` | Load, PV and prices line up over a year; ERSE time periods; energy balance and SOC window every hour; no export without PV; time-of-use lowers the peak-hour power charge; the TEA's first year equals the bill saving; fixed savings only while the battery works; the PV alone pays back from its own saving and loses its cost when it saves nothing; reserve income adds its discounted value while the battery works (hand calculation); meter data checked (gaps, semicolons and decimal commas) |
 | `test_app.py` | The dashboard runs end to end for every chemistry; both lives and the car charging price option; the aged-cell (path) option shortens NMC life by a few percent; the home and business use cases, with the PV in the project (PV + battery = PV alone + battery); the secondary reserve raises the grid NPV; choosing the number of days never lowers the NPV; the Summary and Economics tabs give the same capacity leaving the car; the storage depth changes the second-life NPV; the battery test runs 365 cycles a year and the sidebar shows the car's equivalent full cycles; the price year and the weakest cell change the NPV; the Summary answers its four questions; a used vehicle starts every curve at its SOH and is priced as a second-life battery; cooling warnings; Sources tab |
 | `test_update.py` | Measurement update: no change when the data agree, moves towards the data, prior holds against few noisy points; CSV reading; Severson curves match the published cycle lives |

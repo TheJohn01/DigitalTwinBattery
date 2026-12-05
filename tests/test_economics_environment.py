@@ -5,7 +5,8 @@ from battery_twin.chemistry import CHEMISTRIES
 from battery_twin.economics import (FIXED_ELECTRICITY_PRICE, FIXED_SPREAD, GRID_FEE_SCENARIOS,
                                     NREL_SYSTEM_RTE, POWER_CONVERSION_RTE, TAX_LOSS_CAP,
                                     arbitrage_prices, best_retirement, calculate_tea,
-                                    daily_arbitrage, irc_rate, second_life_vs_new, sensitivity,
+                                    daily_arbitrage, irc_rate, npv_draws, price_year_cases,
+                                    second_life_vs_new, sensitivity,
                                     system_capex_eur_kwh, tea_at_best_retirement,
                                     tea_documentation)
 from battery_twin.environment import CFB_KEY, CFB_USE_KEY, calculate_lca, total_energy_kwh
@@ -622,3 +623,39 @@ def test_reports_state_the_sodium_loss_rate_and_the_aged_cell_option():
         assert "0.0175 % per full cycle" in cells and "Aged-cell re-simulation" in cells
         plain = " ".join(_docx_text(build(RUN))[1])
         assert "per full cycle" not in plain and "Aged-cell" not in plain
+
+
+def test_npv_draws_and_price_years():
+    q = linear_fade(0.0002)
+    base = dict(soh_curve=q, capex_eur_kwh=284.1, capacity_kwh=60, electricity_price=0.026,
+                spread=0.095, round_trip_eff=0.85, cycles_per_year=365, dod=0.8)
+    # no range at all: every draw is the base case
+    flat = npv_draws(base, width=0.0, wacc_high=0.0, n=3)
+    assert np.allclose(flat, calculate_tea(**base)["NPV [€]"])
+    # every full price year, and planning on the previous day never beats perfect foresight
+    cases = price_year_cases(0.3, 1.0, 0.8, 0.85, 365)
+    assert len(cases) >= 3
+    for _, r in cases.iterrows():
+        npv = {b: calculate_tea(**dict(base, electricity_price=r[f"buy, {b}"],
+                                       spread=r[f"spread, {b}"]))["NPV [€]"]
+               for b in ("perfect", "previous day")}
+        assert npv["previous day"] <= npv["perfect"]
+    draws = npv_draws(base, cases, life_log_sd=0.353, n=200)
+    assert draws.min() < np.median(draws) < draws.max()
+
+
+def test_tea_report_shows_the_range_and_its_level():
+    q = linear_fade(0.0002)
+    inputs = dict(soh_curve=q, capex_eur_kwh=284.1, capacity_kwh=60, electricity_price=0.026,
+                  spread=0.095, round_trip_eff=0.85, cycles_per_year=365, dod=0.8)
+    prices = {"source": "omie_prices_pt_2025.csv", "first": "2025-01-01", "last": "2025-12-31",
+              "days": 365, "days_used": 365, "profitable_days": 300}
+    fee = list(GRID_FEE_SCENARIOS)[0]
+    text, cells = _docx_text(build_tea_report("LFP", RUN, inputs, prices, fee, None, fmt="docx"))
+    assert "pre-feasibility" in text and "not intended for investment" not in text
+    assert "Previous-day plan" in cells and "Range of outcomes" in text
+    assert "ancillary services are not valued" in text
+    reserve = dict(inputs, reserve_income_eur_yr=3637.0)
+    text = _docx_text(build_tea_report("LFP", RUN, reserve, prices, fee, None, fmt="docx"))[0]
+    assert "ancillary services are not valued" not in text
+    assert "other than the secondary reserve band" in text
