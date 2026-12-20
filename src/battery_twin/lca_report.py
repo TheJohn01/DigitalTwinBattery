@@ -14,7 +14,7 @@ from .chemistry import CHEMISTRIES
 from .constants import CFB_MIN_EOL_SOH
 from .environment import (CFB_KEY, CFB_USE_KEY, ECOTOX_KEY, GRID_G_CO2_PER_KWH, KWH_PER_KM,
                           LIFETIME_KM, PACK_GWP_CROSSCHECK, WATER_KEY, calculate_lca,
-                          production_factors, total_energy_kwh)
+                          default_cell_rte, production_factors, total_energy_kwh)
 from matplotlib.figure import Figure
 
 from .report_doc import BLUE, GREY, Report, capacity_figure, fmt_number, setting_rows
@@ -125,7 +125,7 @@ def efficiency_text(rte, rte_cell=None, rte_system=None):
     """Which round-trip efficiency the LCA uses, and why (for the report)."""
     source = "an input of the study"
     if rte_cell is not None:
-        default = round(min(max(rte_cell, 0.70), 0.98), 2)
+        default = default_cell_rte(rte_cell)
         source = ("the mean energy efficiency of the simulated cycles (PyBaMM)"
                   if abs(rte - default) <= 0.005 else
                   f"set by hand (the simulated value is {100 * rte_cell:.1f} %)")

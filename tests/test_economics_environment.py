@@ -369,7 +369,7 @@ def test_lca_report_states_the_end_of_life_and_its_efficiency():
 
 
 def test_tea_report_second_life_section():
-    second = {"ev_years": 8, "km_day": 50.0, "capacity_left": 0.889, "euro7_ok": True,
+    second = {"ev_years": 8, "km_day": 50.0, "capacity_left": 0.889, "euro7_verdict": "met",
               "buy_usd_kwh_left": 28.03, "repurposing_usd_kwh": 24.38, "pack_usd_kwh": 49.3,
               "capex": 266.0, "years": 8, "start_year": 2034, "npv": -8007.0,
               "npv_new": -8480.0, "co2_t": 3.5, "new_capex": 284.0, "eol": 50.0, "eol_new": 55.0,
@@ -593,7 +593,7 @@ def test_both_reports_follow_the_battery_from_the_car_into_storage():
     lca_both = two_life_lca("NMC", 60, both["Energy delivered, car [kWh]"],
                             both["Energy delivered, second life [kWh]"], 0.9, 0.9)
     second = {"ev_years": 8, "km_day": 50.0, "kwh_per_km": 0.16, "fast_pct": 0,
-              "capacity_left": 0.889, "euro7_ok": True, "buy_usd_kwh_left": 28.03,
+              "capacity_left": 0.889, "euro7_verdict": "met", "buy_usd_kwh_left": 28.03,
               "repurposing_usd_kwh": 24.38, "pack_usd_kwh": 49.3, "capex": 266.0, "years": 8,
               "start_year": 2034, "npv": sl["NPV [€]"], "npv_new": -8480.0, "co2_t": 3.5,
               "new_capex": 284.0, "eol": 50.0, "eol_new": 55.0,
