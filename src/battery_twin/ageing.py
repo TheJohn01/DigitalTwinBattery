@@ -22,9 +22,12 @@ them to ageing_fit.json. They are read from data/ageing_fit.json, as the physics
 calibration is read from data/calibration.json, so nothing is copied by hand.
 """
 import json
+import re
 from contextlib import contextmanager
+from functools import lru_cache
 
 import numpy as np
+import pandas as pd
 
 from ._vendor.blast_lite import (Lfp_Gr_SonyMurata3Ah_Battery, Nca_Gr_Panasonic3Ah_Battery,
                                  Nmc811_GrSi_LGM50_5Ah_Battery)
@@ -35,13 +38,16 @@ with open(DATA_DIR / "ageing_fit.json") as _f:
 
 MIN_SOH = 50.0              # the ageing data do not go below this capacity [%]
 
-# Life error of each ageing model: standard deviation of log(model / measured cycles to 80 %)
-# over the data it was fitted to. NMC: 24 published conditions (x1.42, fit_ageing.py). LFP:
+# Life error of each ageing model: standard deviation of log(model / measured cycles to 80 %).
+# NMC: out of sample, each of its 24 published conditions predicted by a fit without it
+# (scripts/cv_nmc_band.py: x2.08; the in-sample error was x1.42, and the 42 MJ1 cells, used in
+# no fit, fall inside the old band only 29 % of the time, 57 % with this one). The other
+# three: over the data they were fitted to. LFP:
 # 82 Severson cells of the fast-charge fit (x1.27). NCA: Preger's 9 lives of the Panasonic
 # cell at its own level (x1.17; its 50E level rests on two cells). Sodium-ion: the spread of
 # the four full-depth Mushang cells around their median (80 % after 532-1,361 cycles, x1.60).
 # Recomputed from the published rows with the fit scripts' test cycles.
-LIFE_LOG_SD = {"NMC": 0.353, "LFP": float(np.log(1.27)), "NCA": 0.157, "Na-ion": 0.468}
+LIFE_LOG_SD = {"NMC": 0.731, "LFP": float(np.log(1.27)), "NCA": 0.157, "Na-ion": 0.468}
 Z90 = 1.2816                # standard normal quantile of 90 %
 
 
@@ -476,7 +482,8 @@ def ev_first_life(chemistry, years, km_per_day, pack_kwh, kwh_per_km, charge_c, 
                   fast_share=0.0, na_fade_per_efc=SodiumIon.FADE_PER_EFC, na_partial=None,
                   start_soh=1.0, field=True):
     """Capacity fraction after each day in the car, the Euro 7 checks
-    [(required, at day, model capacity there)], and the (calendar, cycling) losses at the end.
+    [(required, at day, model capacity there, its P10, its P90)] (see euro7_verdict), and the
+    (calendar, cycling) losses at the end.
     fast_share: fraction of the charges done by DC fast charging at DC_FAST_C.
     na_fade_per_efc: sodium-ion loss per equivalent full cycle (as in predict_capacity).
     A DC fast charge is a trip from 80 % down to 20 % and a charge back to 80 % at DC_FAST_C,
@@ -493,6 +500,7 @@ def ev_first_life(chemistry, years, km_per_day, pack_kwh, kwh_per_km, charge_c, 
     t, soc, temp = ev_daily_profile(km_per_day, pack_kwh, kwh_per_km, charge_c, ambient_c, top)
     in_car = int(round(365 * years))
     days = in_car if start_soh >= 1.0 else in_car + 365 * USED_CAR_YEARS
+    days = int(np.ceil(days * np.exp(Z90 * LIFE_LOG_SD[chemistry]))) + 1   # room for the P10
     cal, cyc = predict_capacity(chemistry, t, soc, temp, days, na_fade_per_efc, parts=True,
                                 na_partial=na_partial)
     if fast_share > 0:
@@ -514,12 +522,31 @@ def ev_first_life(chemistry, years, km_per_day, pack_kwh, kwh_per_km, charge_c, 
     cal, cyc = a * cal, b * cyc
     q = np.clip(1.0 - cal - cyc, 0.0, 1.0)
     checks = []
+    f = np.exp(Z90 * LIFE_LOG_SD[chemistry])           # P10-P90 as in life_quantiles
+    n = np.arange(1, len(q) + 1)
     for required, limit_years, limit_km in EURO7_DURABILITY:
         day = int(min(365 * limit_years, limit_km / max(km_per_day, 1e-9)))
-        checks.append((required, day, float(q[day - 1]) if day <= in_car else np.nan))
+        if day <= in_car:
+            got = (float(q[day - 1]), float(np.interp(day * f, n, q)), float(np.interp(day / f, n, q)))
+        else:
+            got = (np.nan, np.nan, np.nan)
+        checks.append((required, day, *got))
     start = 0 if start_soh >= 1.0 else int(np.argmax(q <= start_soh))
     end = min(start + in_car, len(q)) - 1
     return from_soh(q, start_soh, in_car), checks, (float(cal[end]), float(cyc[end]))
+
+
+def euro7_verdict(checks):
+    """'met' if even the P10 (shorter-life) curve meets every Euro 7 check in the car, 'not met'
+    if the P90 curve misses one, else 'uncertain' (the band crosses a limit). Checks beyond the
+    years in the car (NaN) are skipped. Same idea as a pass/uncertain/fail call with a
+    prediction interval."""
+    inside = [c for c in checks if not np.isnan(c[2])]
+    if all(low >= need for need, _, _, low, _ in inside):
+        return "met"
+    if any(high < need for need, _, _, _, high in inside):
+        return "not met"
+    return "uncertain"
 
 
 def second_life_curve(chemistry, t_secs, soc, temp_c, n_cycles, car_parts,
@@ -559,6 +586,69 @@ def storage_cycle(t_secs, soc, temp_c, dod, cycling_c):
 MJ1_FAST_FADE_C = 0.66     # slowest charge rate at which the MJ1 cells failed fast
 
 
+# The combination check of validity_warnings. NMC and NCA: Hotelling's T² of the condition
+# against the tested conditions (a Mahalanobis distance; 95 % limit for a new point). LFP and
+# sodium-ion: their tests sit in a few tight clusters (Severson's cells at 30 °C and 4C, Mushang
+# cells all at 25 °C with charge = discharge rate), where T² flags almost everything, so these
+# use the distance to the nearest test instead, each variable over its experimental_range width.
+T2_CHEMISTRIES = ("NMC", "NCA")
+NEAREST_LIMIT = 0.25           # a test within a quarter of the range on every axis counts
+_SODIUM_TESTS = {"00_100_1C": (1.0, 1.0), "00_100_2C": (1.0, 2.0), "00_100_C2": (1.0, 0.5),
+                 "00_20_1C": (0.2, 1.0), "20_40_1C": (0.2, 1.0), "40_60_1C": (0.2, 1.0),
+                 "60_80_1C": (0.2, 1.0), "80_100_1C": (0.2, 1.0), "20_80_1C": (0.6, 1.0)}
+
+
+@lru_cache(maxsize=None)
+def tested_conditions(chemistry):
+    """Distinct ageing-test conditions behind a model: array of (temperature °C, depth of
+    discharge, charge C-rate, discharge C-rate), from the data the fits use."""
+    pub = pd.read_csv(DATA_DIR / "published_ageing.csv")
+    pub = pub[pub.chemistry == chemistry]
+    rows = list(zip(pub.temp_c, pub.soc_high - pub.soc_low, pub.c_charge, pub.c_discharge))
+    if chemistry == "NMC":                 # Zhu et al. 2022 NCM cells (K_HOT)
+        rows += [(t, 1.0, 0.5, 1.0) for t in (35, 45)]
+    elif chemistry == "NCA":               # Huang et al. 2026 Samsung 50E (charge rate)
+        h = pd.read_csv(DATA_DIR / "huang2026" / "nca_50e_fade.csv")
+        rows += list(zip(h.temp_c, np.ones(len(h)), h.c_charge, h.c_discharge))
+    elif chemistry == "LFP":               # Severson et al. 2019: mean charge rate to 80 %, 4C
+        for p in pd.read_csv(DATA_DIR / "severson2019_cycle_life.csv").charging_policy:
+            c1, q1, c2 = map(float, re.match(r"([\d.]+)C\(([\d.]+)%\)-([\d.]+)C", p).groups())
+            rows.append((30.0, 1.0, 0.8 / (q1 / 100 / c1 + (0.8 - q1 / 100) / c2), 4.0))
+    elif chemistry == "Na-ion":            # TUM Mushang cells (bahrke2026, rehm2026), 25 °C
+        rows += [(25.0, dod, c, c) for dod, c in _SODIUM_TESTS.values()]
+    return np.unique(np.array(rows, dtype=float), axis=0)
+
+
+def condition_check(chemistry, temp_c, c_charge, c_discharge, dod):
+    """None if the combination of conditions is close to the tested ones, else a note.
+    Rates below every tested rate are raised to the lowest one first: a gentler cycle than any
+    test is not counted as far (the models wear less at lower rates)."""
+    from scipy.stats import f as f_dist
+    X = tested_conditions(chemistry)
+    x = np.array([temp_c, dod, c_charge, c_discharge], dtype=float)
+    x[2:] = np.maximum(x[2:], X[:, 2:].min(axis=0))
+    rng = AGEING_MODELS[chemistry]().experimental_range
+    width = np.array([np.ptp(rng["cycling_temperature"]), 1.0 - min(rng["dod"]),
+                      rng["max_rate_charge"], rng["max_rate_discharge"]])
+    if chemistry in T2_CHEMISTRIES:
+        n, p = len(X), X.shape[1]
+        d = x - X.mean(axis=0)
+        t2 = float(d @ np.linalg.inv(np.cov(X.T)) @ d)
+        limit = p * (n - 1) * (n + 1) / (n * (n - p)) * f_dist.ppf(0.95, p, n - p)
+        far, why = t2 > limit, f"Hotelling T² {t2:.0f}, 95 % limit {limit:.0f}"
+    else:
+        # one-sided in the rates: a test at the same or a higher rate covers a lower one
+        gap = np.column_stack([X[:, :2] - x[:2], np.maximum(x[2:] - X[:, 2:], 0)]) / width
+        far, why = np.sqrt((gap ** 2).sum(axis=1)).min() > NEAREST_LIMIT, "no test nearby"
+    if not far:
+        return None
+    near = X[np.argmin((((X - x) / width) ** 2).sum(axis=1))]
+    return (f"this combination ({temp_c:.0f} °C, {dod:.0%} depth, {c_charge:g}C charge, "
+            f"{c_discharge:g}C discharge) is far from every ageing test behind the {chemistry} "
+            f"model ({why}); the closest test: {near[0]:.0f} °C, {near[1]:.0%}, "
+            f"{near[2]:.2g}C charge, {near[3]:.2g}C discharge")
+
+
 def validity_warnings(chemistry, temp_c, c_charge, c_discharge, dod, n_cycles=0):
     """Plain-language warnings when the conditions are outside the tested range."""
     rng = AGEING_MODELS[chemistry]().experimental_range
@@ -579,4 +669,7 @@ def validity_warnings(chemistry, temp_c, c_charge, c_discharge, dod, n_cycles=0)
                      "more than this model (fitted to the LG HG2 power cell) predicts")
     if n_cycles > rng.get("max_cycles", float("inf")):
         notes.append(f"{n_cycles:,} cycles (measured up to {rng['max_cycles']} cycles)")
+    combo = condition_check(chemistry, temp_c, c_charge, c_discharge, dod)
+    if combo:
+        notes.append(combo)
     return notes

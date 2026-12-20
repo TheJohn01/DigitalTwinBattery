@@ -9,8 +9,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from battery_twin.ageing import (add_rest, cut_at_data_end, cycles_to_80, DC_FAST_C,
-                                 EV_FIELD_SCALE, life_quantiles, MIN_SOH, predict_capacity,
-                                 predict_from, second_life_curve, storage_cycle)
+                                 EV_FIELD_SCALE, euro7_verdict, life_quantiles, MIN_SOH,
+                                 predict_capacity, predict_from, second_life_curve, storage_cycle)
 from battery_twin.economics import (AFRR_BAND_EUR_MW_H, arbitrage_prices, B2U_BUY_USD_KWH_LEFT,
                                     B2U_REPURPOSING_USD_KWH, calculate_tea, capex_source,
                                     car_life_cash_flows, DC_CHARGE_EUR_KWH,
@@ -507,12 +507,15 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                        f"below {new['Retire below [%]']:.0f} %.")
             r1, r2, r3 = st.columns(3)
             r1.metric("Capacity leaving the car", f"{100 * q_ev[-1]:.1f} %")
-            euro7_ok = all(np.isnan(got) or got >= need for need, _, got in euro7)
-            r2.metric("Euro 7 durability", "met" if euro7_ok else "not met",
+            euro7_ok = all(np.isnan(got) or got >= need for need, _, got, _, _ in euro7)
+            euro7_call = euro7_verdict(euro7)
+            r2.metric("Euro 7 durability", euro7_call,
                       help="; ".join(f"≥{100 * need:.0f} % at day {day:,}: "
                                      + ("beyond the years in the car" if np.isnan(got)
-                                        else f"{100 * got:.1f} %")
-                                     for need, day, got in euro7))
+                                        else f"{100 * got:.1f} % (P10–P90 {100 * low:.1f}–{100 * high:.1f} %)")
+                                     for need, day, got, low, high in euro7)
+                      + ". Met: even the P10 curve meets every limit; not met: even the P90 "
+                        "curve misses one; uncertain: the band crosses a limit.")
             r3.metric("Second-life NPV", fmt_eur(sl["NPV [€]"]))
             r4, r5, r6 = st.columns(3)
             r4.metric("New LFP system NPV, same years", fmt_eur(new["NPV [€]"]),
@@ -580,7 +583,7 @@ def render(*, car_loss, cc_run, cd_run, chem, cpy_run, cycling_c_run, earlier_kw
                       "kwh_per_km": kwh_per_km, "price_text": price_text, "resale": resale,
                       "both": both, "car_flows": car_flows, "lca_both": lca_both,
                       "capacity_left": float(q_ev[-1]),
-                      "euro7_ok": euro7_ok,
+                      "euro7_ok": euro7_ok, "euro7_verdict": euro7_call,
                       "buy_usd_kwh_left": sl_buy, "repurposing_usd_kwh": B2U_REPURPOSING_USD_KWH,
                       "pack_usd_kwh": repurposed_pack_usd_kwh(q_ev[-1], sl_buy), "capex": sl_capex,
                       "years": int(second_years), "start_year": sl_start, "dod": storage_dod,

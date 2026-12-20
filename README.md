@@ -1002,7 +1002,7 @@ discharge as at 1C.
 | P | 0.442 | EFC exponent (fixed at BLAST-Lite's LG M50 value) |
 | B | 0.600 | Depth-of-discharge exponent |
 | K_hot | 0.064 K⁻¹ | Extra base wear per kelvin above 35 °C while charging (Zhu et al. 2022) |
-| Fit | 24 points, typical error ×1.42 in cycles to 80 %; Zhu's 45/35 °C life ratio 0.65 (measured 0.61) | |
+| Fit | 24 points, typical error ×1.42 in cycles to 80 % (×2.08 cross-validated, Section 6.9); Zhu's 45/35 °C life ratio 0.65 (measured 0.61) | |
 | Validity | 0–45 °C, DoD 0.1–1, charge ≤ 1.67C, discharge ≤ 3C | |
 
 P is fixed because the data are cycles to 80 % only, which do not pin down the curve shape.
@@ -1257,8 +1257,8 @@ the previous fit, so the script is run until κ, C_th and M stop changing (three
 ### 6.9 Sensitivity range and validity warnings
 
 **Shaded range: P10–P90.** Each ageing model was fitted to measured lives and missed them by a
-known amount: the standard deviation σ of log(model / measured cycles to 80 %) is 0.353 for
-NMC (24 conditions, ×1.42), 0.239 for LFP (82 Severson cells, ×1.27), 0.157 for NCA (Preger's
+known amount: the standard deviation σ of log(model / measured cycles to 80 %) is 0.731 for
+NMC (24 conditions, cross-validated, ×2.08; see below), 0.239 for LFP (82 Severson cells, ×1.27), 0.157 for NCA (Preger's
 nine Panasonic lives, ×1.17) and 0.468 for sodium-ion (the spread of the four full-depth
 Mushang cells, ×1.60) (`ageing.LIFE_LOG_SD`). Treating the life error as log-normal, the P10
 and P90 curves stretch the cycle axis of the model curve by exp(∓1.28 σ)
@@ -1266,6 +1266,19 @@ and P90 curves stretch the cycle axis of the model curve by exp(∓1.28 σ)
 kept. The shaded band of the capacity chart is this P10–P90 range, and both reports give the
 P10 and P90 cycles to 80 % next to the P50. It describes how far the model was from the cells
 it was fitted to; cells unlike those can be further off.
+
+**NMC: an out-of-sample σ.** The NMC σ used to be the spread of the fit on its own 24
+conditions (0.353, ×1.42). `python scripts/cv_nmc_band.py` leaves each condition out in turn,
+refits the six NMC parameters on the other 23 (same residuals and bounds as `fit_ageing.py`)
+and predicts the one left out. The RMS of these out-of-sample errors is 0.731 (×2.08), and
+that is now the NMC σ. Most conditions are predicted within ×0.5–2; one is not: Preger's
+40–60 % cycling of the LG HG2 (×18.6 when left out), the only point at 20 % depth, which alone
+sets the depth exponent. Check on cells used in no fit, the 42 LG MJ1 cells of Section 6.4 (at
+the last check-up still at or above 80 %, nominal 80 %): 29 % fall inside the old band, 57 %
+inside the new one (60 % of those charged at 0.5C or slower). So even the wider band is
+optimistic for other NMC cells. LFP, NCA and sodium-ion keep their in-sample σ: LFP's band
+covers 83 % and 72 % of the two Severson batches in its fit, and there are no NCA cells outside
+the fit to check against.
 
 **Sensitivity.** For lithium chemistries the prediction is also repeated with the cell
 temperature shifted by −5 °C and +5 °C; for sodium-ion with the best commercial cells
@@ -1277,6 +1290,27 @@ to 80 % are printed under the chart, next to the band.
 **Warnings.** `validity_warnings` compares the mean cell temperature, charge and discharge
 rates, depth of discharge and (for sodium-ion) cycle count with each model's
 `experimental_range`. The dashboard lists every condition outside it.
+
+Each value can be inside its range while the combination was never tested: no NMC ageing test
+discharged above 2C, so 45 °C with a 3C discharge passes every range and is still an
+extrapolation. `ageing.condition_check` therefore also compares the combination (temperature,
+depth, charge rate, discharge rate) with the conditions of the ageing tests behind each model
+(`ageing.tested_conditions`: the published points, Zhu's NCM cells, Huang's 50E cells,
+Severson's charging policies and TUM's sodium-ion cells):
+- **NMC and NCA: Hotelling's T²**, the distance from the tested conditions in units of their
+  spread and correlation (a Mahalanobis distance), with its 95 % limit for a new point (the
+  same check that flags spectra unlike the training set in NIR calibration).
+- **LFP and sodium-ion: distance to the nearest test**, each variable over the width of its
+  range, flagged beyond 0.25. Their tests sit in tight clusters (Severson's cells all at 30 °C
+  and 4C, the sodium-ion cells all at 25 °C with equal charge and discharge rates), where T²
+  would flag almost every condition, the defaults included.
+
+Rates below every tested rate are counted as the lowest tested rate, and a lower rate than the
+nearest test counts as covered: gentler cycling than any test is not flagged. At the default
+settings no chemistry is flagged. Over 2,000 random conditions inside each range, the check
+flags 62 % for NMC, 5 % for NCA, 89 % for LFP and 80 % for sodium-ion: the ranges are wider
+than the tests behind them (no NMC test discharged above 2C or cycled shallow and fast; LFP
+and sodium-ion were tested at few temperatures and depths).
 
 ### 6.10 Re-simulating the aged cell (path dependence)
 
@@ -1327,7 +1361,11 @@ flowchart LR
 
 The default is 8 years at 50 km/day (146,000 km), the 8 years of Euro 7's 8-year or 160,000 km
 limit. The dashboard checks Euro 7's minimum durability (Regulation (EU) 2024/1257: 80 % up
-to 5 years or 100,000 km, 72 % up to 8 years or 160,000 km).
+to 5 years or 100,000 km, 72 % up to 8 years or 160,000 km). The verdict uses the P10–P90 band
+of Section 6.9 (`ageing.euro7_verdict`): **met** if even the P10 (shorter-life) curve meets
+every limit, **not met** if even the P90 curve misses one, and **uncertain** if the band
+crosses a limit. At the defaults NMC, LFP and NCA are met, sodium-ion uncertain (85.3 % at
+5 years, P10 80.0 %).
 
 **DC fast charges.** A share of the daily charges can be DC fast charges (sidebar).
 - A fast charge is a trip from 80 % down to 20 % and a charge back to 80 % at 1.2C (a 20–80 %
@@ -1341,7 +1379,7 @@ loss is scaled by 0.54 and its cycling loss by 0.21 (fitted to a car fleet, Sect
 and NCA cars keep the laboratory model.
 
 **At the defaults** (8 years, 146,000 km, 0.3C charging, 20 °C), LFP leaves the car with
-88.9 % and NMC with 89.9 % of its capacity. Both meet Euro 7.
+88.9 % and NMC with 89.9 % of its capacity. Both meet Euro 7, also on their P10 curves.
 
 **What differs between chemistries in the car.** Every car is driven, charged and kept at the
 same temperature (the cell temperature is the ambient). Two things differ:
@@ -1354,7 +1392,7 @@ same temperature (the cell temperature is the ambient). Two things differ:
   (`ev_first_life(..., field=False)`).
 
 At these settings the loss is mostly calendar ageing (NMC 9.0 of 10.1 points, LFP 11.0 of
-11.1). With the model's P10–P90 band (life ×/÷ 1.57 for NMC, 1.36 for LFP), the 1-point gap
+11.1). With the model's P10–P90 band (life ×/÷ 2.55 for NMC, 1.36 for LFP), the 1-point gap
 between NMC and LFP is not a meaningful difference.
 
 **Effect of fast charging.** At the dashboard's default use (50 km a day, 20 °C), fast charging
@@ -1723,6 +1761,34 @@ What this shows:
 - Choose the metric that matches the decision (Marin 2026): the update is better for the
   capacity over the next cycles; for the end of life both are now close.
 
+### 8.6 A PLS correction learnt from other cells (study)
+
+`python scripts/evaluate_pls_correction.py` asks whether a data-driven model can learn what the
+NMC ageing model misses. It uses partial least squares (PLS), the regression of NIR
+spectroscopy: many correlated inputs, few samples, the number of components set by 5-fold
+cross-validation (the fewest within 5 % of the lowest error). On the 33 TUM MJ1 cells with six
+or more check-ups (used in no fit), each method sees the first three check-ups after the
+initial one and predicts the capacity at the last; each cell is predicted by a model trained
+on the others (leave one out). RMS error [%-points]:
+
+| Method | All 33 cells | Charged at ≤ 0.5C (15) | Faster charge (18) |
+|---|---|---|---|
+| persistence | 18.1 | 13.0 | 21.5 |
+| twin | 13.5 | 7.2 | 17.1 |
+| twin + update (Section 8.5) | 14.8 | 7.9 | 18.7 |
+| PLS, data only | 9.5 | 7.0 | 11.2 |
+| twin + PLS on the twin's error | 9.3 | 7.6 | 10.4 |
+
+- The gain comes from the fast-charged cells, where the twin is known to be far off (they
+  lose 40–70 %; the MJ1 warning of Section 6.9). At the rated charge or slower the twin is as
+  good as PLS.
+- It stays a study and is not in the dashboard: the PLS learns the MJ1 cells, not the user's
+  cell, so it only applies to cells like them.
+- On Severson's LFP cells, the same PLS on the capacity curve of the first 100 cycles did not
+  beat the twin (median life error ×1.34 vs ×1.28). Severson et al. predicted life from the
+  change in the discharge voltage curve, ΔQ(V), which the copy in this repository does not
+  contain.
+
 ---
 
 ## 9. Techno-economic analysis (money)
@@ -1970,8 +2036,8 @@ changes, so the tariff regulation and directive themselves are used).
   draws with a positive NPV:
   - prices: a price year at random and a dispatch between the two bounds (home and business:
     the value of a kWh delivered ±20 %);
-  - cycle life: the ageing model's own error (`LIFE_LOG_SD`, the spread of its fit, e.g.
-    ×1.42 for NMC);
+  - cycle life: the ageing model's own error (`LIFE_LOG_SD`, Section 6.9, e.g. ×2.08 for
+    NMC);
   - system cost and reserve income ±20 % (the tornado's band, an assumption, not a sourced
     distribution);
   - discount rate between the base 7.4 % and Lazard's 10.9 %.
@@ -2464,7 +2530,7 @@ flowchart TB
         V8["LFP (BYD Blade): Blade pulse resistance ±0.05 mΩ; BYD 4680 10–14 vs 6–17 Ω·cm²<br/>R(T) within 4 % (280 Ah cell)"]
     end
     subgraph EMP["Empirical ageing"]
-        V2["NMC: 24 conditions, ×1.42<br/>Zhu 45/35 °C life: 0.65 vs 0.61<br/>held-out Kirkaldy: 1.2–1.6 %-points;<br/>42 MJ1 cells: 4.8 %-points (≤ 0.5C charge)"]
+        V2["NMC: 24 conditions, ×1.42 (cross-validated ×2.08)<br/>Zhu 45/35 °C life: 0.65 vs 0.61<br/>held-out Kirkaldy: 1.2–1.6 %-points;<br/>42 MJ1 cells: 4.8 %-points (≤ 0.5C charge)"]
         V3["NCA: Preger, 8 of 9 within ≈15 %;<br/>50E level 0.63 %-points; 1,470 vs 1,300–1,500;<br/>50E charge rate (Huang): 2.2 %-points"]
         V4["LFP: Ohneseit level; Severson ×1.27;<br/>knee: 2.7 vs 6.9 %-points;<br/>280 Ah cell, 700 cycles: 1.4 %-points;<br/>20 A123 cells to 31–64 %: steady fade below 80 %<br/>(R 1.09 vs 1.04–1.45); 50 °C life ×1.2–1.8 too long;<br/>heat term: Offenburg 52 °C 2.2 %-points;<br/>calendar: Stanford 24 °C, 7.5 years, within the cells"]
         V11["Field (Section 7.5): Smart fleet 1.5 points (fitted),<br/>ID.3 car and cell, Tesla Model 3,<br/>21 home storage systems"]
@@ -2714,7 +2780,8 @@ temperature dependence is applied: TUM's cells stored at 45 °C aged no faster t
 ### 12.6 Range, warnings and assumed inputs
 
 - **Shaded range:** P10–P90 of the life, from each ageing model's error on the data it was
-  fitted to (Section 6.9): life ×/÷ 1.57 (NMC), 1.36 (LFP), 1.22 (NCA) and 1.82 (sodium-ion).
+  fitted to (Section 6.9; NMC out of sample): life ×/÷ 2.55 (NMC), 1.36 (LFP), 1.22 (NCA) and
+  1.82 (sodium-ion).
   The ±5 °C (lithium) or 0.01–0.034 %/cycle (sodium-ion) sensitivity is printed under the chart.
 - All curves stop at 50 % capacity, where the data end. The dashboard warns whenever the
   temperature, charge/discharge rate or cycle count is outside the measured conditions. The
@@ -2894,6 +2961,8 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 | `scripts/validate_nca_thermal.py` | NCA physics vs two Samsung 50E cells: capacity and self-heating; rebuilds data/popp2024/samsung50e_steps.csv from the 1 kHz files |
 | `scripts/validate_lfp_shape.py` | LFP curve shape (knee) vs Severson's cycle-by-cycle data → results/lfp_shape_severson.csv, docs/lfp_shape_severson.png |
 | `scripts/evaluate_update.py` | Measurement update vs baselines (Severson LFP, Kirkaldy NMC) → results/update_evaluation.csv |
+| `scripts/cv_nmc_band.py` | Leave-one-condition-out cross-validation of the NMC fit: the NMC σ of the P10–P90 band, checked on the MJ1 cells, printed |
+| `scripts/evaluate_pls_correction.py` | PLS from a cell's first check-ups vs the twin and the update, 33 TUM MJ1 cells (Section 8.6), printed; needs scikit-learn |
 | `scripts/import_severson_curves.py` | Rebuilds data/severson2019_capacity.csv from the files in acthelen/battery_digital_twin |
 | `scripts/download_omie_prices.py` | One year of hourly OMIE prices for Portugal → src/battery_twin/data/omie_prices_pt_<year>.csv |
 | `scripts/import_eredes_profiles.py`, `scripts/download_pvgis.py` | E-Redes 2026 BTN load profiles (hourly, legal time) → data/eredes2026/btn_profiles_2026.csv; PVGIS hourly PV yield for three cities → data/pvgis/pv_yield_2023.csv |
