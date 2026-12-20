@@ -45,6 +45,12 @@ WATER_KEY = "Water consumption [L/kWh delivered]"
 ECOTOX_KEY = "Freshwater ecotoxicity [g 1,4-DCB eq/kWh delivered]"
 
 
+def default_cell_rte(rte_cell):
+    """Default round-trip efficiency of the LCA: the simulated cell's, rounded as the dashboard
+    slider shows it (the report says when another value was set by hand)."""
+    return round(float(np.clip(rte_cell, 0.70, 0.98)), 2)
+
+
 def production_factors(chemistry, config="HE"):
     """GWP [kg CO2eq], water [m3] and freshwater ecotoxicity [kg 1,4-DCB eq] per kWh of
     cell capacity, from Degen et al. 2024. config: "HE" (high energy) or "HP" (high power)."""

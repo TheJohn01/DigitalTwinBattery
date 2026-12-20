@@ -1,7 +1,7 @@
 """Physics model (PyBaMM) sanity checks."""
 import json
 
-from battery_twin.chemistry import (CHEMISTRIES, add_parameters, build_model, run_battery_test,
+from battery_twin.chemistry import (CHEMISTRIES, THERMAL_OPTIONS, build_model, run_battery_test,
                                     run_simulation)
 from battery_twin.constants import DATA_DIR
 
@@ -58,8 +58,8 @@ def test_lfp_pulse_resistance_in_measured_range():
     pv = pybamm.ParameterValues(blade.get_parameter_values("BYD4680"))
     donor = pybamm.ParameterValues("Chen2020")
     have = set(pv.keys())
-    add_parameters(pv, {k: donor[k] for k in donor.keys() if k not in have})
-    model = pybamm.lithium_ion.SPMe({"thermal": "lumped", **blade.MODEL_OPTIONS})
+    pv.update({k: donor[k] for k in donor.keys() if k not in have})
+    model = pybamm.lithium_ion.SPMe({**THERMAL_OPTIONS, **blade.MODEL_OPTIONS})
     steps = ("Discharge at C/2 for 60 minutes", "Rest for 1 hour", "Discharge at 1C for 10 seconds")
     sol = pybamm.Simulation(model, parameter_values=pv,
                             experiment=pybamm.Experiment([steps])).solve(initial_soc=1.0)
@@ -105,6 +105,21 @@ def test_first_middle_last_windows():
     assert summary.loc["Last", "Max temperature [°C]"] > summary.loc["First", "Max temperature [°C]"]
 
 
+def test_an_aged_window_that_cannot_be_simulated_keeps_the_run(monkeypatch):
+    # NCA at 1C charge, 2C discharge, 35 °C: the cell shrunk to 58 % stops at 2.5 V at once
+    from battery_twin import chemistry
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("beyond what this parameter set can simulate")
+    monkeypatch.setattr(chemistry, "run_aged_window", fail)
+    r = run_battery_test("NMC", n_cycles=1000, aged_windows=True)
+    summary = r["windows"]["summary"].set_index("Window")
+    assert summary.loc["First", "Note"] == "simulated"
+    assert summary.loc["Middle", "Note"].startswith("aged cell could not be simulated")
+    assert summary["Capacity used [%]"].isna().sum() == 2       # the dashboard skips these
+    assert r["meta"]["cycles_to_80pct"] > 0
+
+
 def test_a_run_that_stops_early_is_an_error(monkeypatch):
     # PyBaMM returns the cycles it solved when the solver fails mid-run (NCA at 4C, 5 °C ran
     # out of memory after 3 of 10). Simulate that with one cycle fewer than asked.
@@ -130,6 +145,21 @@ def test_nmc_discharges_at_3c_like_the_real_cell():
     # the electrolyte factor (fit_electrolyte.py) the model stopped after 0.25 Ah.
     r = run_simulation("NMC", "SPMe", c_charge=0.3, c_discharge=3.0, n_cycles=2, ambient_c=25.0)
     assert abs(r["meta"]["cell_capacity_ah"] - 4.45) < 0.2
+
+
+def test_nmc_self_heating_like_catenaro():
+    # Catenaro & Onori (2021), 25 °C chamber: the can warms 8.8 K at 1C and 36.8 K at 3C.
+    # h = 14.5 W/m2K is what scripts/validate_thermal.py fits to the 1C rise. A change in the
+    # model's heat (PyBaMM 26.12's heat of mixing gave 15.2 and 68.1 K) fails here.
+    import runpy
+    from pathlib import Path
+    script = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts"
+                                / "validate_thermal.py"))
+    m = script["MEASURED"]
+    for rate, measured, tol in ((1.0, 8.8, 1.5), (3.0, 36.8, 5.0)):
+        ah = m[(m.chamber_c == 25) & (m.c_rate == rate)].discharge_ah.mean()
+        rise = script["rise_at"](script["simulate"](25, rate, 14.5), ah)
+        assert abs(rise - measured) < tol, (rate, rise)
 
 
 def test_nmc_core_is_warmer_than_its_can_and_detailed_model_plates():

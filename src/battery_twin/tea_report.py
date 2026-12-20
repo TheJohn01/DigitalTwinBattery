@@ -20,8 +20,9 @@ from .ageing import LIFE_LOG_SD, MIN_SOH, cycles_to
 from .chemistry import CHEMISTRIES
 from .economics import (BNEF_STATIONARY_PACK_USD_KWH, GRID_FEE_EXEMPT_UNTIL, LAZARD_WACC,
                         PNNL_RTE_NO_AUX, PNNL_RTE_WITH_AUX, POWER_CONVERSION_RTE, TAX_LOSS_CAP,
-                        best_retirement, calculate_tea, inflation_text, npv_draws,
-                        price_year_cases, sensitivity, tea_documentation, with_defaults)
+                        best_retirement, calculate_tea, default_system_rte, inflation_text,
+                        npv_draws, price_year_cases, sensitivity, tea_documentation,
+                        with_defaults)
 from .environment import CFB_KEY, CFB_USE_KEY, ECOTOX_KEY, WATER_KEY
 import numpy as np
 from matplotlib.figure import Figure
@@ -117,7 +118,7 @@ def efficiency_text(rte, rte_cell=None):
             "management) and standby during rests. The simulated efficiency is that of the "
             "cell alone")
     if rte_cell is not None:
-        default = round(min(max(rte_cell * POWER_CONVERSION_RTE, 0.5), 0.98), 2)
+        default = default_system_rte(rte_cell)
         text += (f" ({100 * rte_cell:.1f} %), so it is multiplied by "
                  f"{100 * PNNL_RTE_WITH_AUX:g}/{100 * PNNL_RTE_NO_AUX:g} = "
                  f"{POWER_CONVERSION_RTE:.3f}")
@@ -445,7 +446,7 @@ def build_tea_report(chemistry, run, tea_inputs, prices, fee_case, lca_ind=None,
             f"km a day, {_n(d['km_day'] * 365 * d['ev_years'])} km, "
             f"{_n(d.get('fast_pct', 0))} % of charges DC fast) and leaves it with "
             f"{100 * d['capacity_left']:.1f} % of its capacity "
-            f"(Euro 7 durability {d.get('euro7_verdict', 'met' if d['euro7_ok'] else 'not met')}, "
+            f"(Euro 7 durability {d['euro7_verdict']}, "
             "judged on the P10–P90 band of the capacity). It is then bought "
             f"for ${d['buy_usd_kwh_left']:.2f} per kWh it still holds and repurposed for "
             f"${d['repurposing_usd_kwh']:.2f} per nameplate kWh (collection, testing, labour, "

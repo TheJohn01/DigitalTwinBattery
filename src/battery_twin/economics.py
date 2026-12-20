@@ -206,6 +206,12 @@ def second_life_capex_eur_kwh(capacity_left, buy_usd_kwh_left=B2U_BUY_USD_KWH_LE
         repurposed_pack_usd_kwh(capacity_left, buy_usd_kwh_left))
 
 
+def default_system_rte(rte_cell):
+    """Default whole-system efficiency (TEA): the cell's times POWER_CONVERSION_RTE, rounded
+    as the dashboard slider shows it (the report says when another value was set by hand)."""
+    return round(float(np.clip(rte_cell * POWER_CONVERSION_RTE, 0.5, 0.98)), 2)
+
+
 def om_eur_kwh_year():
     return usd_to_eur(LAZARD_OM_USD_KWH_YR)
 

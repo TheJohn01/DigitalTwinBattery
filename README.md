@@ -303,7 +303,7 @@ pytest -q                         # tests
 ```
 
 **Requirements:**
-- Python ≥ 3.10 (the CI uses 3.12), PyBaMM ≥ 25.10, NumPy ≥ 2.0, pandas, SciPy,
+- Python ≥ 3.10 (the CI uses 3.12), PyBaMM 26.12 to 27.1, NumPy ≥ 2.0, pandas, SciPy,
   numpy-financial, Matplotlib, and ReportLab and python-docx (for the PDF and Word reports).
 - The dashboard also needs Streamlit and Plotly (`pip install -e .[app]`).
 - `requirements.txt` installs everything, including the test tools.
@@ -2988,7 +2988,9 @@ tests/                      pytest suite (physics, ageing, economics, estimator,
 
 All inputs to the fitted models are in `src/battery_twin/data/` as plain CSV/JSON files (one
 gzip-compressed CSV), with their source in each row or in the folder's README. The calibration and the fits can be re-run with the scripts above.
-The physics results depend on the PyBaMM version (≥ 25.10).
+The physics results depend on the PyBaMM version, so it is pinned to 26.12–27.1
+(pyproject.toml); the heat of mixing is switched off explicitly, as in the calibration
+(chemistry.THERMAL_OPTIONS).
 
 ### 13.6 Development
 

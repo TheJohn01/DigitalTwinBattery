@@ -1,13 +1,12 @@
 """Environment tab: the screening life cycle assessment."""
 from functools import partial
 
-import numpy as np
 import plotly.express as px
 import streamlit as st
 
 from battery_twin.constants import CFB_MIN_EOL_SOH
-from battery_twin.environment import (CFB_KEY, CFB_USE_KEY, ECOTOX_KEY, GRID_G_CO2_PER_KWH,
-                                      WATER_KEY)
+from battery_twin.environment import (CFB_KEY, CFB_USE_KEY, default_cell_rte, ECOTOX_KEY,
+                                      GRID_G_CO2_PER_KWH, WATER_KEY)
 from battery_twin.lca_report import build_lca_report, lca_results, STATEMENT as LCA_STATEMENT
 
 from dashboard.common import DEW_AQUA, DEW_LEAF, DEW_LINE, DOCX_MIME
@@ -40,7 +39,7 @@ def render(*, chem, cpy_run, earlier_kwh, environment_tab, ev_years, km_day, kwh
                                         "battery charges). Set it to the grid that charges the "
                                         "battery. Also used for the second life (Economics tab).")
             rte_lca = b2.slider("Round-trip efficiency ", 0.70, 0.98,
-                                round(float(np.clip(rte_cell, 0.70, 0.98)), 2), 0.01,
+                                default_cell_rte(rte_cell), 0.01,
                                 help="Default: the energy efficiency of the simulated cycles (the "
                                      "cell; the battery's own losses).")
 
