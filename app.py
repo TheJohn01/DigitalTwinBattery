@@ -30,16 +30,28 @@ st.html(f"<style>{(ASSETS / 'dewpoint.css').read_text(encoding='utf-8')}</style>
 st.logo(str(ASSETS / "logo.svg"), size="large")
 
 # A few settings (e.g. NCA at 4C charge, 5 °C) make the solver grow without bound; past the
-# machine's RAM the operating system kills the app for every user. Under this cap the solver
-# fails instead, and run_simulation reports it. Normal runs peak at about 2.8 GB virtual.
-# shortcut: a fixed cap for the whole process (Linux only); upgrade to a solver subprocess
-# with its own limit if several heavy runs must share a server.
+# machine's RAM, or a container's limit (Streamlit Community Cloud: about 2.7 GB, far below
+# the host's RAM that sysconf reports), the app is killed for every user. Under this cap the
+# solver fails instead, and run_simulation reports it.
+# In a container the cap is its limit + 0.5 GB of virtual memory: a dashboard run peaks at
+# 2.1 GB virtual (0.5 GB resident), and that NCA case under a 2.7 GB limit stops at 2.5 GB
+# resident (with +1 GB it reached 2.96 GB, past the limit).
+# shortcut: a fixed cap for the whole process (Linux only); upgrade to a solver subprocess with
+# its own limit if several heavy runs must share a server.
 if sys.platform.startswith("linux"):
     import os
     import resource
     _ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    _soft, _hard = resource.getrlimit(resource.RLIMIT_AS)
     _cap = max(int(0.8 * _ram), 4 * 2**30)
+    for _f in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:                                   # cgroup v2, v1; "max" or a huge number: no limit
+            _limit = int(Path(_f).read_text())
+        except (OSError, ValueError):
+            continue
+        if _limit < _ram:
+            _cap = _limit + 2**29
+        break
+    _soft, _hard = resource.getrlimit(resource.RLIMIT_AS)
     if _hard != resource.RLIM_INFINITY:
         _cap = min(_cap, _hard)
     if _soft == resource.RLIM_INFINITY or _soft > _cap:
