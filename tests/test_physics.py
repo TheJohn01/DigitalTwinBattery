@@ -1,7 +1,8 @@
 """Physics model (PyBaMM) sanity checks."""
 import json
 
-from battery_twin.chemistry import CHEMISTRIES, build_model, run_battery_test, run_simulation
+from battery_twin.chemistry import (CHEMISTRIES, add_parameters, build_model, run_battery_test,
+                                    run_simulation)
 from battery_twin.constants import DATA_DIR
 
 
@@ -57,7 +58,7 @@ def test_lfp_pulse_resistance_in_measured_range():
     pv = pybamm.ParameterValues(blade.get_parameter_values("BYD4680"))
     donor = pybamm.ParameterValues("Chen2020")
     have = set(pv.keys())
-    pv.update({k: donor[k] for k in donor.keys() if k not in have}, check_already_exists=False)
+    add_parameters(pv, {k: donor[k] for k in donor.keys() if k not in have})
     model = pybamm.lithium_ion.SPMe({"thermal": "lumped", **blade.MODEL_OPTIONS})
     steps = ("Discharge at C/2 for 60 minutes", "Rest for 1 hour", "Discharge at 1C for 10 seconds")
     sol = pybamm.Simulation(model, parameter_values=pv,

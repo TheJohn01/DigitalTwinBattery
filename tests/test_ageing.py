@@ -255,7 +255,7 @@ def test_ev_first_life_and_second_life_start():
     from battery_twin.ageing import ev_first_life, second_life_curve
     q, checks, (cal, cyc) = ev_first_life("LFP", 8, 50.0, 60.0, 0.16, 0.18, 20.0)
     assert len(q) == 8 * 365 and np.all(np.diff(q) <= 1e-12)        # only fades
-    assert [day for _, day, _ in checks] == [1825, 2920]             # 5 y / 8 y come first
+    assert [day for _, day, *_ in checks] == [1825, 2920]           # 5 y / 8 y come first
     assert abs(1 - cal - cyc - q[-1]) < 1e-12
     t, soc, temp = np.array([0.0, 3600, 7200, 86400]), np.array([1.0, 0.0, 1.0, 1.0]), np.full(4, 25.0)
     second = second_life_curve("LFP", t, soc, temp, 1000, (cal, cyc))
@@ -505,3 +505,24 @@ def test_path_with_an_unchanging_cycle_is_the_single_cycle_projection():
     hot = (t, soc, temp + 15)
     faster = predict_path("LFP", lambda soh: (t, soc, temp) if soh >= 1 else hot, 3000)
     assert (faster <= predict_capacity("LFP", t, soc, temp, 3000) + 1e-12).all()
+
+
+def test_condition_check_flags_untested_combinations():
+    from battery_twin.ageing import condition_check
+    for chem in ("NMC", "LFP", "NCA", "Na-ion"):          # the default test: close to the data
+        assert condition_check(chem, 25 if chem == "Na-ion" else 20, 0.3, 1.0, 1.0) is None
+    # each value inside the NMC range, but no NMC ageing test discharged above 2C
+    assert condition_check("NMC", 45, 0.3, 3.0, 1.0)
+    assert condition_check("NMC", 0, 1.5, 3.0, 0.1)
+    assert condition_check("Na-ion", 25, 0.5, 1.0, 1.0) is None   # gentler than a test
+
+
+def test_euro7_verdict_uses_the_band():
+    from battery_twin.ageing import ev_first_life, euro7_verdict
+    nan = float("nan")
+    assert euro7_verdict([(0.8, 100, 0.90, 0.85, 0.95)]) == "met"
+    assert euro7_verdict([(0.8, 100, 0.85, 0.78, 0.90)]) == "uncertain"
+    assert euro7_verdict([(0.8, 100, 0.75, 0.70, 0.79)]) == "not met"
+    assert euro7_verdict([(0.8, 100, 0.90, 0.85, 0.95), (0.72, 9999, nan, nan, nan)]) == "met"
+    _, checks, _ = ev_first_life("NMC", 8, 50.0, 60.0, 0.16, 0.3, 20.0)
+    assert all(low <= got <= high for _, _, got, low, high in checks)

@@ -19,7 +19,7 @@ named here to reproduce them.
 |---|---|---|---|
 | Initial concentration, SEI diffusivity and activation energy, cooling | Kirkaldy et al. 2024, LG M50T at 25 and 40 °C | `scripts/calibrate.py` | lithium loss 0.40 %-points RMSE |
 | Electrolyte diffusivity factor | Catenaro & Onori 2021, 2C and 3C at 25 and 35 °C | `scripts/fit_electrolyte.py` | capacity within 0.07 Ah |
-| Cycling term (K_BASE, K_PL, N_CH, T_PL, B_DOD) | 24 conditions, 0-40 °C, 0.33-1.67C charge (`published_ageing.csv`) | `scripts/fit_ageing.py` | typical error ×1.42 in cycles to 80 % |
+| Cycling term (K_BASE, K_PL, N_CH, T_PL, B_DOD) | 24 conditions, 0-40 °C, 0.33-1.67C charge (`published_ageing.csv`) | `scripts/fit_ageing.py` | typical error ×1.42 in cycles to 80 % (×2.08 out of sample, `scripts/cv_nmc_band.py`) |
 | Heat term K_HOT | Zhu et al. 2022, NCM at 35 and 45 °C | `scripts/fit_ageing.py` | life ratio 0.65 vs 0.61 |
 | Car field factors (calendar ×0.54, cycling ×0.21) | Six Smart e.d. cars | `scripts/fit_field_ageing.py` | 1.5 points RMSE |
 

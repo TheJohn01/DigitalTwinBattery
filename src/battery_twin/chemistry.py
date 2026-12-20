@@ -5,6 +5,7 @@ The physics model (PyBaMM) simulates a few cycles in full: voltage, current, hea
 state of charge. Long-term capacity fade is then predicted by the empirical models in
 ageing.py, driven by the operating conditions of those simulated cycles.
 """
+import inspect
 import json
 
 import numpy as np
@@ -229,6 +230,19 @@ MAX_SAVED_CYCLES = 50        # full data kept for at most ~50 cycles
 # ---------------------------------------------------------------------------
 # 2. Model building
 # ---------------------------------------------------------------------------
+# PyBaMM 26.12 dropped ParameterValues.update(..., check_already_exists=False): update now adds
+# new names by default (strict=True refuses them). Older versions need the flag.
+_UPDATE_HAS_STRICT = "strict" in inspect.signature(pybamm.ParameterValues.update).parameters
+
+
+def add_parameters(pv, values):
+    """pv.update(values) that may also add parameters pv does not have yet, on any PyBaMM."""
+    if _UPDATE_HAS_STRICT:
+        pv.update(values)
+    else:
+        pv.update(values, check_already_exists=False)
+
+
 def build_model(chemistry, model_type="SPMe", ambient_c=25.0, h_cooling=CALIBRATED_H_COOLING,
                 area_scale=1.0):
     """Return (model, parameter_values, has_sei). Every model has a lumped thermal model.
@@ -251,15 +265,12 @@ def build_model(chemistry, model_type="SPMe", ambient_c=25.0, h_cooling=CALIBRAT
         # Existing values of the chosen parameter set are never overwritten.
         donor = pybamm.ParameterValues("Chen2020")
         existing = set(pv.keys())
-        pv.update({k: donor[k] for k in donor.keys() if k not in existing},
-                  check_already_exists=False)
-    pv.update({"Total heat transfer coefficient [W.m-2.K-1]": float(h_cooling)},
-              check_already_exists=False)
+        add_parameters(pv, {k: donor[k] for k in donor.keys() if k not in existing})
+    add_parameters(pv, {"Total heat transfer coefficient [W.m-2.K-1]": float(h_cooling)})
 
     temp_k = float(ambient_c) + 273.15
-    pv.update({"Ambient temperature [K]": temp_k, "Initial temperature [K]": temp_k},
-              check_already_exists=False)
-    pv.update(c["updates"], check_already_exists=False)
+    add_parameters(pv, {"Ambient temperature [K]": temp_k, "Initial temperature [K]": temp_k})
+    add_parameters(pv, c["updates"])
     pv.update({"Electrode width [m]": pv["Electrode width [m]"] * area_scale})
     if c["parameter_set"] == "BYD-Blade" and area_scale < 1:     # measured ohmic growth
         pv.update({"Contact resistance [Ohm]": pv["Contact resistance [Ohm]"]
@@ -268,10 +279,9 @@ def build_model(chemistry, model_type="SPMe", ambient_c=25.0, h_cooling=CALIBRAT
     r_core = c.get("core_to_can_k_w")
     if r_core:            # h now cools the can; the core reaches it through r_core
         area = pv["Cell cooling surface area [m2]"]
-        pv.update({"Total heat transfer coefficient [W.m-2.K-1]": 1 / (r_core * area),
-                   "Environment thermal resistance [K.W-1]": 1 / (float(h_cooling) * area),
-                   "Casing heat capacity [J.K-1]": CAN_HEAT_CAPACITY_21700},
-                  check_already_exists=False)
+        add_parameters(pv, {"Total heat transfer coefficient [W.m-2.K-1]": 1 / (r_core * area),
+                            "Environment thermal resistance [K.W-1]": 1 / (float(h_cooling) * area),
+                            "Casing heat capacity [J.K-1]": CAN_HEAT_CAPACITY_21700})
 
     if sodium:
         # PyBaMM's lithium-ion DFN equations hold for sodium ions too (Schneider et al. used
@@ -287,7 +297,7 @@ def build_model(chemistry, model_type="SPMe", ambient_c=25.0, h_cooling=CALIBRAT
     if c.get("plating") and model_type == "DFN":
         options["lithium plating"] = "partially reversible"
         okane = pybamm.ParameterValues("OKane2022")
-        pv.update({k: okane[k] for k in PLATING_KEYS}, check_already_exists=False)
+        add_parameters(pv, {k: okane[k] for k in PLATING_KEYS})
     if model_type == "DFN":
         model = pybamm.lithium_ion.DFN(options)
     else:
@@ -379,10 +389,14 @@ def mesh_settings(model, stretch):
     if stretch is None:
         return {}
     submesh = dict(model.default_submesh_types)
+    methods = dict(model.default_spatial_methods)
     for domain in ("negative particle", "positive particle"):
         submesh[domain] = pybamm.MeshGenerator(pybamm.Exponential1DSubMesh,
                                                submesh_params={"side": "right", "stretch": stretch})
-    return {"submesh_types": submesh}
+        # PyBaMM 26.12 made a Galerkin method (with its own mesh) the particle default;
+        # finite volumes, the earlier default, work on any mesh
+        methods[domain] = pybamm.FiniteVolume()
+    return {"submesh_types": submesh, "spatial_methods": methods}
 
 
 def _discharge_capacity(cycle):
