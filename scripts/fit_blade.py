@@ -31,6 +31,7 @@ import pandas as pd
 import pybamm
 
 from battery_twin import lfp_blade_params as blade
+from battery_twin.chemistry import add_parameters
 from battery_twin.constants import DATA_DIR
 
 R_GAS, F = 8.314, 96485.33
@@ -44,7 +45,7 @@ def parameter_values(cell, ambient_c=25.0, h=H_HOLDER):
     pv = pybamm.ParameterValues(blade.get_parameter_values(cell))
     donor = pybamm.ParameterValues("Chen2020")
     have = set(pv.keys())
-    pv.update({k: donor[k] for k in donor.keys() if k not in have}, check_already_exists=False)
+    add_parameters(pv, {k: donor[k] for k in donor.keys() if k not in have})
     pv.update({"Total heat transfer coefficient [W.m-2.K-1]": h,
                "Ambient temperature [K]": ambient_c + 273.15,
                "Initial temperature [K]": ambient_c + 273.15})
