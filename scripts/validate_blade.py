@@ -27,7 +27,7 @@ import pybamm
 
 from battery_twin import lfp_blade_params as blade
 from battery_twin.ageing import add_rest, predict_capacity
-from battery_twin.chemistry import standard_profile
+from battery_twin.chemistry import standard_profile, THERMAL_OPTIONS
 from battery_twin.constants import DATA_DIR
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -35,7 +35,7 @@ from fit_blade import blade_pulse_resistance, parameter_values, rate_test  # noq
 
 GRAY = DATA_DIR / "gray2026"
 H_CHAMBER = 10.0
-MODEL = pybamm.lithium_ion.DFN({"thermal": "lumped", **blade.MODEL_OPTIONS})
+MODEL = pybamm.lithium_ion.DFN({**THERMAL_OPTIONS, **blade.MODEL_OPTIONS})
 rows = []
 
 

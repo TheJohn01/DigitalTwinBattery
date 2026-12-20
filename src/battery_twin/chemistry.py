@@ -5,7 +5,6 @@ The physics model (PyBaMM) simulates a few cycles in full: voltage, current, hea
 state of charge. Long-term capacity fade is then predicted by the empirical models in
 ageing.py, driven by the operating conditions of those simulated cycles.
 """
-import inspect
 import json
 
 import numpy as np
@@ -230,17 +229,10 @@ MAX_SAVED_CYCLES = 50        # full data kept for at most ~50 cycles
 # ---------------------------------------------------------------------------
 # 2. Model building
 # ---------------------------------------------------------------------------
-# PyBaMM 26.12 dropped ParameterValues.update(..., check_already_exists=False): update now adds
-# new names by default (strict=True refuses them). Older versions need the flag.
-_UPDATE_HAS_STRICT = "strict" in inspect.signature(pybamm.ParameterValues.update).parameters
-
-
-def add_parameters(pv, values):
-    """pv.update(values) that may also add parameters pv does not have yet, on any PyBaMM."""
-    if _UPDATE_HAS_STRICT:
-        pv.update(values)
-    else:
-        pv.update(values, check_already_exists=False)
+# Lumped thermal model. PyBaMM 26.12 turned the heat of mixing on by default; the thermal
+# calibration (h, core-to-can resistance) and validation were done without it, and with it the
+# NMC can runs 7.0 K RMS off Catenaro & Onori's 1-5C tests instead of 3.9 K.
+THERMAL_OPTIONS = {"thermal": "lumped", "heat of mixing": "false"}
 
 
 def build_model(chemistry, model_type="SPMe", ambient_c=25.0, h_cooling=CALIBRATED_H_COOLING,
@@ -265,12 +257,12 @@ def build_model(chemistry, model_type="SPMe", ambient_c=25.0, h_cooling=CALIBRAT
         # Existing values of the chosen parameter set are never overwritten.
         donor = pybamm.ParameterValues("Chen2020")
         existing = set(pv.keys())
-        add_parameters(pv, {k: donor[k] for k in donor.keys() if k not in existing})
-    add_parameters(pv, {"Total heat transfer coefficient [W.m-2.K-1]": float(h_cooling)})
+        pv.update({k: donor[k] for k in donor.keys() if k not in existing})
+    pv.update({"Total heat transfer coefficient [W.m-2.K-1]": float(h_cooling)})
 
     temp_k = float(ambient_c) + 273.15
-    add_parameters(pv, {"Ambient temperature [K]": temp_k, "Initial temperature [K]": temp_k})
-    add_parameters(pv, c["updates"])
+    pv.update({"Ambient temperature [K]": temp_k, "Initial temperature [K]": temp_k})
+    pv.update(c["updates"])
     pv.update({"Electrode width [m]": pv["Electrode width [m]"] * area_scale})
     if c["parameter_set"] == "BYD-Blade" and area_scale < 1:     # measured ohmic growth
         pv.update({"Contact resistance [Ohm]": pv["Contact resistance [Ohm]"]
@@ -279,16 +271,16 @@ def build_model(chemistry, model_type="SPMe", ambient_c=25.0, h_cooling=CALIBRAT
     r_core = c.get("core_to_can_k_w")
     if r_core:            # h now cools the can; the core reaches it through r_core
         area = pv["Cell cooling surface area [m2]"]
-        add_parameters(pv, {"Total heat transfer coefficient [W.m-2.K-1]": 1 / (r_core * area),
+        pv.update({"Total heat transfer coefficient [W.m-2.K-1]": 1 / (r_core * area),
                             "Environment thermal resistance [K.W-1]": 1 / (float(h_cooling) * area),
                             "Casing heat capacity [J.K-1]": CAN_HEAT_CAPACITY_21700})
 
     if sodium:
         # PyBaMM's lithium-ion DFN equations hold for sodium ions too (Schneider et al. used
         # them in PyBaMM). No SEI model: sodium-ion ageing comes from the empirical model.
-        return pybamm.lithium_ion.DFN({"thermal": "lumped"}), pv, False
+        return pybamm.lithium_ion.DFN(dict(THERMAL_OPTIONS)), pv, False
 
-    options = {"thermal": "lumped", "SEI": "solvent-diffusion limited"}
+    options = {**THERMAL_OPTIONS, "SEI": "solvent-diffusion limited"}
     options.update(c.get("model_options", {}))
     if pv["Contact resistance [Ohm]"] > 0:           # measured ohmic resistance (NCA)
         options["contact resistance"] = "true"
@@ -297,7 +289,7 @@ def build_model(chemistry, model_type="SPMe", ambient_c=25.0, h_cooling=CALIBRAT
     if c.get("plating") and model_type == "DFN":
         options["lithium plating"] = "partially reversible"
         okane = pybamm.ParameterValues("OKane2022")
-        add_parameters(pv, {k: okane[k] for k in PLATING_KEYS})
+        pv.update({k: okane[k] for k in PLATING_KEYS})
     if model_type == "DFN":
         model = pybamm.lithium_ion.DFN(options)
     else:
@@ -685,8 +677,9 @@ def cycle_windows(result, q, n_cycles, chemistry, model_type, c_charge, c_discha
 
     The first window is the normal simulation. The middle and last windows are simulated
     with run_aged_window at the capacity the ageing model predicts at their first cycle.
-    A window is left out if it overlaps an earlier one or if the capacity there is below
-    MIN_SOH (no data)."""
+    A window is left out if it overlaps an earlier one, if the capacity there is below
+    MIN_SOH (no data), or if the aged cell cannot follow the cycle (run_simulation fails, e.g.
+    NCA at 2C discharge on a cell shrunk to 58 %); the rest of the run still stands."""
     n = DETAILED_CYCLES
     starts = {"First": 1, "Middle": max(1, n_cycles // 2 - n // 2 + 1),
               "Last": max(1, n_cycles - n + 1)}
@@ -699,8 +692,14 @@ def cycle_windows(result, q, n_cycles, chemistry, model_type, c_charge, c_discha
             rows.append({"Window": name, "Cycles": f"{start}–{start + n - 1}",
                          "Capacity used [%]": np.nan, "Note": "below the ageing data"})
             continue
-        res = result if soh >= 1.0 else run_aged_window(
-            chemistry, model_type, c_charge, c_discharge, cycling_c, h_cooling, soh)
+        try:
+            res = result if soh >= 1.0 else run_aged_window(
+                chemistry, model_type, c_charge, c_discharge, cycling_c, h_cooling, soh)
+        except RuntimeError as err:                  # the shrunk cell cannot follow this cycle
+            rows.append({"Window": name, "Cycles": f"{start}–{start + n - 1}",
+                         "Capacity used [%]": np.nan,
+                         "Note": f"aged cell could not be simulated: {str(err)[:120]}"})
+            continue
         series = res["series"].copy()
         series["Time [h]"] = (series["Time [min]"] - series["Time [min]"].iloc[0]) / 60
         series["Cycle"] = series["Cycle"] + start - 1

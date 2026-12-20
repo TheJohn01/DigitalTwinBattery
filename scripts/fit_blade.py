@@ -31,7 +31,7 @@ import pandas as pd
 import pybamm
 
 from battery_twin import lfp_blade_params as blade
-from battery_twin.chemistry import add_parameters
+from battery_twin.chemistry import THERMAL_OPTIONS
 from battery_twin.constants import DATA_DIR
 
 R_GAS, F = 8.314, 96485.33
@@ -45,7 +45,7 @@ def parameter_values(cell, ambient_c=25.0, h=H_HOLDER):
     pv = pybamm.ParameterValues(blade.get_parameter_values(cell))
     donor = pybamm.ParameterValues("Chen2020")
     have = set(pv.keys())
-    add_parameters(pv, {k: donor[k] for k in donor.keys() if k not in have})
+    pv.update({k: donor[k] for k in donor.keys() if k not in have})
     pv.update({"Total heat transfer coefficient [W.m-2.K-1]": h,
                "Ambient temperature [K]": ambient_c + 273.15,
                "Initial temperature [K]": ambient_c + 273.15})
@@ -105,7 +105,7 @@ def fit_hysteresis():
 def blade_pulse_resistance(pv, socs=(90, 70, 50, 35, 20)):
     """18 s 1C charge and discharge pulses after C/3 discharges to each SOC and 1 h rests
     (starting full); returns the mean of the two resistances [Ohm] at each SOC."""
-    model = pybamm.lithium_ion.DFN({"thermal": "lumped", **blade.MODEL_OPTIONS})
+    model = pybamm.lithium_ion.DFN({**THERMAL_OPTIONS, **blade.MODEL_OPTIONS})
     steps, soc = [], 100
     for s in socs:
         steps += [f"Discharge at C/3 for {(soc - s) * 1.8:g} minutes", "Rest for 1 hour",
@@ -144,7 +144,7 @@ def fit_blade_j0_scale():
 
 def rate_test(pv):
     """Discharge capacity [Ah] after a CC-CV charge, at C/2, 1C and 2C (Liu's protocol)."""
-    model = pybamm.lithium_ion.DFN({"thermal": "lumped", **blade.MODEL_OPTIONS})
+    model = pybamm.lithium_ion.DFN({**THERMAL_OPTIONS, **blade.MODEL_OPTIONS})
     capacity = {}
     for rate in ("C/2", "1C", "2C"):
         steps = (f"Charge at {rate} until 3.65 V", "Hold at 3.65 V until C/60",
