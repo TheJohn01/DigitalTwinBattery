@@ -30,21 +30,7 @@ dev = ["pytest>=8.0", "streamlit>=1.52", "plotly>=5.20", "openpyxl>=3.1", "sciki
 where = ["src"]
 
 [tool.setuptools.package-data]
-battery_twin = ["data/*.json", "data/*.csv", "data/kirkaldy2024/*.csv", "data/kirkaldy2024/*.md",
-                "data/schneider2025/*.csv", "data/schneider2025/*.md",
-                "data/schmitt2023/*.csv", "data/schmitt2023/*.md",
-                "data/gray2026/*.csv", "data/gray2026/*.md",
-                "data/gorsch2025/*.csv", "data/gorsch2025/*.md",
-                "data/rucker2024/*.csv", "data/rucker2024/*.md",
-                "data/bilfinger2025/*.csv", "data/bilfinger2025/*.md",
-                "data/zhu2022/*.csv", "data/zhu2022/*.md",
-                "data/wheeler2025/*.csv", "data/wheeler2025/*.md",
-                "data/bahrke2026/*.csv", "data/bahrke2026/*.md",
-                "data/yagci2025/*.csv", "data/yagci2025/*.md",
-                "data/lam2024/*.csv", "data/lam2024/*.md",
-                "data/eredes2026/*.csv", "data/eredes2026/*.md",
-                "data/pvgis/*.csv", "data/pvgis/*.md",
-                "_vendor/blast_lite/LICENSE", "_vendor/blast_lite/NOTICE"]
+battery_twin = ["data/**/*", "_vendor/blast_lite/LICENSE", "_vendor/blast_lite/NOTICE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
